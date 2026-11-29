@@ -43,6 +43,11 @@ def validate_config(config):
     def expression(node, depth=0):
         if not isinstance(node, dict) or depth > 20:
             raise ValueError('Expression must be an object with nesting <=20')
+        if 'if' in node:
+            if set(node)-{'if','then','else','stage'} or not {'if','then','else'}<=set(node):raise ValueError('IF requires IF, THEN and ELSE expressions')
+            if node.get('stage','activate') not in ('trigger','activate'):raise ValueError('Condition role must be Trigger or Activate')
+            for key in ('if','then','else'):expression(node[key],depth+1)
+            return
         logical = set(node) & {'all', 'any', 'not'}
         if logical:
             if len(node) != 1:
@@ -104,7 +109,7 @@ def validate_config(config):
         if branch['side'] not in ('BUY', 'SELL'):
             raise ValueError('Branch side must be BUY or SELL')
         if branch.get('execution_timing','next_open')!='next_open':raise ValueError('Regular BUY/SELL execution must use next candle open')
-        if branch.get('activation_timing','same_or_later') not in ('same_or_later','later'):raise ValueError('Invalid activation timing')
+        if branch.get('activation_timing','same_or_later') not in ('same_only','same_or_later','later'):raise ValueError('Invalid activation timing')
         action = branch.get('action','MARKET_SELL')
         if action not in ('MARKET_SELL','TRAILING_SELL','TAKE_PROFIT') or branch['side']=='BUY' and ('action' in branch or 'trail' in branch or 'target_profit_pct' in branch):
             raise ValueError('Trailing sell is only available on SELL branches')
@@ -221,6 +226,9 @@ class Memory:
         return value, None
 
     def evaluate(self, node, index, missing):
+        if 'if' in node:
+            guard=self.evaluate(node['if'],index,missing)
+            return UNKNOWN if guard is UNKNOWN else self.evaluate(node['then' if guard else 'else'],index,missing)
         if 'all' in node or 'any' in node:
             key = 'all' if 'all' in node else 'any'
             values = [self.evaluate(child, index, missing) for child in node[key]]
@@ -324,7 +332,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
     config_id = digest(config)
     signals, trades = [], []
     programs={b['id']:(strategy_stages.project(b['when'],'trigger'),strategy_stages.project(b['when'],'activate')) for b in config['branches']}
-    armed={};setup_events=[];waiting_evaluations=[]
+    armed={};setup_events=[];waiting_evaluations=[];instant_rejections=[]
     diagnostics = {b['id']: dict(side=b['side'], evaluated=0, true=0, false=0, unknown=0, accepted=0,
                                 same_side_suppressed=0, setups_armed=0, waiting_activation=0, tie_matches=0, missing_fields=Counter()) for b in config['branches']}
     waiting = 'BUY'
@@ -424,13 +432,18 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
             if not before and branch['id'] in armed:
                 stats['setups_armed']+=1;setup_events.append(dict(type='TRIGGER',**armed[branch['id']]))
             if branch['id'] in armed and result is not True:
-                stats['waiting_activation']+=1
+                instant=branch.get('activation_timing')=='same_only'
+                stats['instant_rejected']=stats.get('instant_rejected',0)+int(instant)
+                stats['waiting_activation']+=int(not instant)
                 setup=armed[branch['id']]
                 reason='LATER_CLOSE_REQUIRED' if i==setup['index'] and branch.get('activation_timing')=='later' else 'ACTIVATION_UNKNOWN' if result is UNKNOWN else 'ACTIVATION_FALSE'
-                waiting_evaluations.append(dict(branch_id=branch['id'],side=branch['side'],candle_open_time=row['open_time'],known_time=row['close_time']+1,
+                (instant_rejections if instant else waiting_evaluations).append(dict(branch_id=branch['id'],side=branch['side'],candle_open_time=row['open_time'],known_time=row['close_time']+1,
                     trigger_known_time=setup['known_time'],candles_since_trigger=i-setup['index'],reason=reason,
                     price={key:row[key] for key in ('open','high','low','close')},
                     conditions=strategy_stages.explain(memory,programs[branch['id']][1],i)))
+            if branch.get('activation_timing')=='same_only' and branch['id'] in armed and result is not True:
+                setup_events.append(dict(type='RESET',branch_id=branch['id'],side=branch['side'],known_time=row['close_time']+1,trigger_known_time=armed[branch['id']]['known_time'],reason='INSTANT_ACTIVATION_NOT_MET'))
+                armed.pop(branch['id'])
             stats['missing_fields'].update(missing)
             stats['unknown' if result is UNKNOWN else 'true' if result else 'false'] += 1
             if result is True:
@@ -493,7 +506,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
     result = dict(version=VERSION, config=config, config_digest=config_id, contract=contract,
                   run_id=digest(dict(contract=contract, config_digest=config_id)), candles_scanned=len(selected), candles_evaluated=len(selected)-invalid_prices,
                   test_status='BLOCKED_INPUTS' if blocked else 'COMPLETED',
-                  signals=signals, trades=trades, setup_events=setup_events,waiting_evaluations=waiting_evaluations,pending_setups=list(armed.values()),waiting_for=waiting, branch_diagnostics=diagnostics,
+                  signals=signals, trades=trades, setup_events=setup_events,waiting_evaluations=waiting_evaluations,instant_rejections=instant_rejections,pending_setups=list(armed.values()),waiting_for=waiting, branch_diagnostics=diagnostics,
                   summary=summarize(trades, execution['initial_capital']), yearly=yearly,
                   invalid_price_candles=invalid_prices, price_gaps=gaps, unavailable_feature_fields=missing_features,
                   fields_used=fields, report_fields=report_fields, available_feature_fields=sorted(memory.features),
@@ -512,6 +525,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
 
 
 def expression_fields(node):
+    if 'if' in node:return set().union(*(expression_fields(node[k]) for k in ('if','then','else')))
     if 'all' in node or 'any' in node:
         return set().union(*(expression_fields(n) for n in node.get('all', node.get('any'))))
     if 'not' in node:
@@ -520,6 +534,7 @@ def expression_fields(node):
 
 
 def expression_operands(node):
+    if 'if' in node:return set().union(*(expression_operands(node[k]) for k in ('if','then','else')))
     if 'all' in node or 'any' in node:
         return set().union(*(expression_operands(n) for n in node.get('all', node.get('any'))))
     if 'not' in node:
