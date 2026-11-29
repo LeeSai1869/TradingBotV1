@@ -53,6 +53,7 @@ def main():
                     expect(buy.get_by_label('Condition role',exact=True).first).to_have_value('trigger')
                     expect(buy.get_by_label('Condition role',exact=True).nth(1)).to_have_value('activate')
                     page.locator('#run-strategy').click();expect(page.locator('#run-status')).to_contain_text('Complete',timeout=20000)
+                    expect(page.locator('#display-zone')).to_have_value('UTC')
                     expect(page.locator('#setup-section')).to_be_visible()
                     expect(page.locator('#setups')).to_contain_text('Trigger remembered');expect(page.locator('#setups')).to_contain_text('Activated')
                     expect(page.locator('#setups tr')).to_have_count(3)
