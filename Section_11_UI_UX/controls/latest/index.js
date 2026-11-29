@@ -23,6 +23,6 @@ export function update(chart, cache) {
     const range = chart.timeScale().getVisibleLogicalRange();
     const last = cache.renderBars.length - 1;
     const latestVisible = range && range.from <= last && range.to >= last - 0.5;
-    button.hidden = cache.loading || last < 0 || !!latestVisible;
+    button.hidden = cache.loading || last < 0 || (!!latestVisible && cache.alertReference == null);
     button.style.right = `${chart.priceScale("right").width() + 12}px`;
 }
