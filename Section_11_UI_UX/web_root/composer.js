@@ -16,6 +16,8 @@ import * as indicators from "../overlays/indicators/index.js";
 import * as candleDetails from "../panels/candle_details/index.js";
 import * as ema50 from "../overlays/ema50/index.js";
 
+import * as dateNavigationControl from '../controls/date_navigation/index.js';
+
 import * as drawingsControl from "../controls/drawings/index.js";
 
 import * as symbolControl from "../controls/symbol/index.js";
@@ -38,6 +40,7 @@ const Composer = {
     panels: PANELS,
 
     controls: {
+        date_navigation: dateNavigationControl,
         symbol: symbolControl,
         timeframe: timeframeControl,
         reload: reloadControl,
