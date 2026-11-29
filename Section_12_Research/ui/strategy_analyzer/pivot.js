@@ -5,7 +5,7 @@
   const node = (tag, text, parent) => { const n=document.createElement(tag);if(text!==undefined)n.textContent=text;parent?.append(n);return n; };
   const human = name => name.replaceAll('_',' ');
   const fmt = v => typeof v==='number' && Number.isFinite(v) ? v.toLocaleString('en-GB',{maximumFractionDigits:4}) : '—';
-  const date = ms => new Date(ms).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' PKT';
+  const date = ms => new Date(ms).toLocaleString('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' UTC';
   const dateInput = ms => new Date(ms+5*3600000).toISOString().slice(0,16);
   let input, epoch=0, compareToken=0, chartToken=0, page=0, packet, center, busy=false;
   let priceChart, featureChart, candles, line, markers, sync=false;
@@ -23,7 +23,7 @@
   function charts() {
     if(priceChart)return;
     const options={layout:{background:{color:'#142032'},textColor:'#a6b7ca'},grid:{vertLines:{color:'#253347'},horzLines:{color:'#253347'}},
-      localization:{timeFormatter:t=>date(Number(t)*1000)},timeScale:{timeVisible:true,secondsVisible:false,tickMarkFormatter:t=>new Date(Number(t)*1000).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}};
+      localization:{timeFormatter:t=>date(Number(t)*1000)},timeScale:{timeVisible:true,secondsVisible:false,tickMarkFormatter:t=>new Date(Number(t)*1000).toLocaleString('en-GB',{timeZone:'UTC',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}};
     priceChart=LightweightCharts.createChart($('price-chart'),{...options,width:$('price-chart').clientWidth,height:360});
     featureChart=LightweightCharts.createChart($('feature-chart'),{...options,width:$('feature-chart').clientWidth,height:150});
     candles=priceChart.addSeries(LightweightCharts.CandlestickSeries,{upColor:'#62ddb2',downColor:'#ff929c',wickUpColor:'#62ddb2',wickDownColor:'#ff929c',borderVisible:false,priceLineVisible:false});
@@ -64,7 +64,7 @@
     $('status').textContent='Comparing pivot properties with matched controls…';
     try {
       const params={id:input.id,side:$('side').value,control:$('control').value,regime:$('regime').value,trend:$('trend').value,offset:$('offset').value,page:String(page)};
-      for(const name of ['since','until'])if($(name).value)params[name]=String(Date.parse($(name).value+'T00:00:00+05:00'));
+      for(const name of ['since','until'])if($(name).value)params[name]=String(Date.parse($(name).value+'T00:00:00Z'));
       const data=await api('/api/discovery',params);
       if(token!==compareToken||version!==epoch)return;
       $('status').textContent=`${data.symbol} ${data.timeframe} · ${data.total_candles.toLocaleString()} candles · ${data.native_pivots.toLocaleString()} native pivots · selected side/condition: ${(data.labels.GE_1||0).toLocaleString()} ≥1% / ${(data.labels.LT_1||0).toLocaleString()} below 1% / ${(data.labels.CENSORED||0).toLocaleString()} censored · ${data.matched_pairs.toLocaleString()} matched pairs`;
@@ -77,7 +77,7 @@
       const coverage=s=>s.available?`${fmt(s.pct)}% (${s.count.toLocaleString()} / ${s.available.toLocaleString()})`:'—';
       table($('overlap'),['Condition','≥1% reference pivots','Matched controls'],data.overlap.map(f=>[`${human(f.feature)} ${f.op} ${f.threshold}`,coverage(f.pivot),coverage(f.control)]));
       table($('strata'),['Pivot outcome','Regime','Direction','Trend','Pivots'],data.strata.map(s=>[s.status,s.regime,s.regime_direction,s.trend,s.n.toLocaleString()]));
-      table($('cases'),['Pivot origin (PKT)','Later confirmed (PKT)','Move to immediate opposite pivot','Outcome','Regime / Trend','Inspect'],data.cases.map(c=>{
+      table($('cases'),['Pivot origin (UTC)','Later confirmed (UTC)','Move to immediate opposite pivot','Outcome','Regime / Trend','Inspect'],data.cases.map(c=>{
         const button=node('button','Show on chart');button.type='button';button.onclick=()=>loadChart(c.pivot.origin_time).catch(fail);
         return [date(c.pivot.origin_time),date(c.pivot.known_time),fmt(c.move_pct)+(c.move_pct==null?'':'%'),c.status,`${c.context[0]} ${c.context[1]} / ${c.context[2]}`,button];
       }));
@@ -99,7 +99,7 @@
   $('compare').onclick=()=>{page=0;compare().catch(fail);};
   for(const id of ['side','control','regime','trend','offset','since','until'])$(id).onchange=()=>{page=0;compare().catch(fail);};
   $('feature').onchange=()=>loadChart().catch(fail);
-  $('jump').onclick=()=>{const at=Date.parse($('date').value+':00+05:00');if(Number.isFinite(at))loadChart(at).catch(fail);};
+  $('jump').onclick=()=>{const at=Date.parse($('date').value+':00Z');if(Number.isFinite(at))loadChart(at).catch(fail);};
   $('older').onclick=()=>{if(packet)loadChart(Math.max(packet.first,center-160*packet.step)).catch(fail);};
   $('newer').onclick=()=>{if(packet)loadChart(Math.min(packet.last,center+160*packet.step)).catch(fail);};
   $('latest').onclick=()=>{center=null;loadChart().catch(fail);};
