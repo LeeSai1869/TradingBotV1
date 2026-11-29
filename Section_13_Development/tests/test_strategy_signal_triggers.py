@@ -64,6 +64,39 @@ class SignalTriggers(unittest.TestCase):
         self.assertEqual(first['reason'],'LATER_CLOSE_REQUIRED')
         self.assertEqual(first['conditions'][0]['result'],'PASS')
 
+    def test_instant_requires_same_close_and_does_not_reuse_failed_setup(self):
+        p,c=self.staged();c['branches'][0]['activation_timing']='same_only'
+        report=a.analyze(p,c)
+        self.assertFalse(report['signals']);self.assertFalse(report['pending_setups'])
+        self.assertEqual(report['branch_diagnostics']['buy']['waiting_activation'],0)
+        self.assertEqual(report['branch_diagnostics']['buy']['instant_rejected'],1)
+        self.assertTrue(any(e.get('reason')=='INSTANT_ACTIVATION_NOT_MET' for e in report['setup_events']))
+        p,c=self.staged(activation_at=0);c['branches'][0]['activation_timing']='same_only'
+        report=a.analyze(p,c)
+        self.assertEqual(report['signals'][0]['candle_open_time'],p['candles'][0]['open_time'])
+        self.assertEqual(report['trades'][0]['entry_time'],p['candles'][1]['open_time'])
+
+    def test_conditional_is_lazy_unknown_guard_does_not_choose_else(self):
+        p,c=self.staged();memory=a.Memory(p)
+        expr={'if':dict(field='feature.buy',op='eq',value=1),'then':dict(field='feature.rsi',op='gte',value=40),'else':dict(field='price.close',op='available')}
+        self.assertFalse(memory.evaluate(expr,0,set()))
+        self.assertTrue(memory.evaluate(expr,1,set()))
+        expr['if']['field']='feature.absent'
+        self.assertIsNone(memory.evaluate(expr,1,set()))
+        self.assertEqual(len(strategy_stages.explain(memory,expr,1)),1)
+
+    def test_conditional_projects_whole_group_and_loads_both_branches(self):
+        p,c=self.staged();expr={'if':dict(field='feature.buy',op='eq',value=1),'then':dict(field='feature.rsi',op='gte',value=40),'else':dict(field='price.close',op='available'),'stage':'activate'}
+        c['branches'][0]['when']=expr
+        self.assertIsNone(strategy_stages.project(expr,'trigger'))
+        self.assertEqual(a.expression_fields(expr),{'feature.buy','feature.rsi','price.close'})
+        self.assertIn(('feature.rsi',0),a.expression_operands(expr))
+        report=a.analyze(p,c)
+        self.assertEqual(report['signals'][0]['candle_open_time'],p['candles'][1]['open_time'])
+        expr['stage']='trigger';c['branches'][0]['when']={'all':[expr,dict(field='feature.rsi',op='gte',value=40)]}
+        report=a.analyze(p,c)
+        self.assertEqual(report['signals'][0]['candle_open_time'],p['candles'][2]['open_time'])
+
     def test_all_trigger_conditions_must_match_their_group(self):
         p,c=self.staged();c['branches'][0]['when']['all'].insert(1,dict(field='feature.rsi',op='gt',value=100,stage='trigger'))
         self.assertFalse(a.analyze(p,c)['signals'])

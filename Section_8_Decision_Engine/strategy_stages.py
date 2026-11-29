@@ -1,7 +1,14 @@
 """Trigger/Activate rules for the existing offline closed-candle replay."""
 
+def strip_roles(node):
+    if isinstance(node,list):return [strip_roles(n) for n in node]
+    if isinstance(node,dict):return {k:strip_roles(v) for k,v in node.items() if k!='stage'}
+    return node
+
+
 def project(node,stage):
     """Apply the user's logical grouping independently within each marked stage."""
+    if 'if' in node:return strip_roles(node) if node.get('stage','activate')==stage else None
     for key in ('all','any'):
         if key in node:
             children=[child for child in (project(n,stage) for n in node[key]) if child is not None]
@@ -22,6 +29,8 @@ def match(memory,branch,program,index,armed,missing,*,allow_arm=False):
     trigger,activation=program
     if trigger is None:return memory.evaluate(activation,index,missing)
     setup=armed.get(branch['id'])
+    if setup and branch.get('activation_timing')=='same_only' and index>setup['index']:
+        armed.pop(branch['id']);setup=None
     if setup is None:
         if not allow_arm:return False
         result=memory.evaluate(trigger,index,missing)
@@ -38,6 +47,11 @@ def match(memory,branch,program,index,armed,missing,*,allow_arm=False):
 
 def explain(memory,node,index,path='Activate'):
     """Record each activation predicate without changing its grouped truth value."""
+    if 'if' in node:
+        guard=memory.evaluate(node['if'],index,set());rows=explain(memory,node['if'],index,path+'/IF')
+        if guard is not None:
+            key='then' if guard else 'else';rows+=explain(memory,node[key],index,path+'/'+key.upper())
+        return rows
     if 'all' in node or 'any' in node:
         key='all' if 'all' in node else 'any'
         return [item for j,child in enumerate(node[key]) for item in explain(memory,child,index,f'{path}/{key}[{j+1}]')]

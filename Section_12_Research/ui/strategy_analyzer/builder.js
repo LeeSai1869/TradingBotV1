@@ -48,11 +48,12 @@
     $('replay-period-note').textContent='Ends at the selected input’s latest candle (UTC). All selected coins use these dates; shorter histories use only available data.';
   }
   function stageExpression(expr,stage){
+    if(expr.if)return (expr.stage||'activate')===stage?copy(expr):null;
     if(expr.all||expr.any){const key=expr.all?'all':'any',children=expr[key].map(e=>stageExpression(e,stage)).filter(Boolean);return children.length?{[key]:children}:null;}
     if(expr.not){const child=stageExpression(expr.not,stage);return child?{not:child}:null;}
     return (expr.stage||'activate')===stage?expr:null;
   }
-  function configuredExpression(expr){return !!(expr && (expr.field || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
+  function configuredExpression(expr){return !!(expr && (expr.field || (expr.if&&[expr.if,expr.then,expr.else].some(configuredExpression)) || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
   function positionTrail(branch){return branch.side==='SELL'&&branch.action==='TRAILING_SELL'&&(branch.condition_mode==='position'||(!branch.condition_mode&&(!configuredExpression(branch.when)||(branch.when?.field==='price.close'&&branch.when?.op==='available'&&!branch.when?.lag))));}
   document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.field-dropdown[open]'))if(!menu.contains(e.target))menu.open=false;});
   function hardStopSetting(){return $('hard-stop-mode').value==='source'?{}:{hard_stop_pct:$('hard-stop-mode').value==='off'?null:Number($('hard-stop-pct').value)};}
@@ -63,10 +64,11 @@
   function configuration() {
     const config = {version: 'btc-hour-strategy-analyzer-v1', id: $('strategy-name').value.trim(),
       execution: {fee_bps_per_side: Number($('fee').value), slippage_bps_per_side: Number($('slippage').value), initial_capital: Number($('capital').value),intrabar_path:$('intrabar-path').value,...hardStopSetting()},
-      branches: model.branches.filter(b => b.enabled !== false).map(branch => {const {id, side, when,action,trail,target_profit_pct}=branch;return ({id, side,...(!(side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(action))?{execution_timing:'next_open'}:{}),...(branch.activation_timing==='later'&&!positionTrail(branch)?{activation_timing:'later'}:{}), when: positionTrail(branch)?{field:'price.close',op:'available'}:copy(when),...(side==='SELL'&&action?{action,...(trail?{trail:copy(trail)}:{}),...(target_profit_pct!==undefined?{target_profit_pct}:{})}:{})});})};
+      branches: model.branches.filter(b => b.enabled !== false).map(branch => {const {id, side, when,action,trail,target_profit_pct}=branch;return ({id, side,...(!(side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(action))?{execution_timing:'next_open'}:{}),...(branch.activation_timing&&!positionTrail(branch)?{activation_timing:branch.activation_timing}:{}), when: positionTrail(branch)?{field:'price.close',op:'available'}:copy(when),...(side==='SELL'&&action?{action,...(trail?{trail:copy(trail)}:{}),...(target_profit_pct!==undefined?{target_profit_pct}:{})}:{})});})};
     if (!config.id) throw Error('Give your strategy a name.');
     if (!config.branches.some(b => b.side === 'BUY') || !config.branches.some(b => b.side === 'SELL')) throw Error('Enable at least one BUY and one SELL branch.');
     function validateRule(expr, side) {
+      if(expr.if){for(const key of ['if','then','else'])validateRule(expr[key],side);return;}
       if (expr.all || expr.any) {
         const children=expr.all || expr.any;
         if (!children.length) throw Error(`${side}: add a condition.`);
@@ -137,15 +139,23 @@
   }
   function defaultLeaf() { return {field:'',op:'',value:''}; }
   function expressionText(expr) {
+    if(expr.if)return `IF ${expressionText(expr.if)} THEN ${expressionText(expr.then)} ELSE ${expressionText(expr.else)}`;
     if (expr.all || expr.any) return '(' + (expr.all || expr.any).map(expressionText).join(expr.all ? ' AND ' : ' OR ') + ')';
     if (expr.not) return 'NOT ' + expressionText(expr.not);
     if (!expr.field || !expr.op) return 'Choose an indicator, comparison and value.';
     const ops = {eq: 'equals', ne: 'does not equal', gt: '>', gte: '≥', lt: '<', lte: '≤', in: 'is one of', available: 'is available', missing: 'is missing'};
     return `${expr.stage==='trigger'?'[Trigger] ':'[Activate] '}${human(expr.field)}${expr.lag ? ' ' + expr.lag + ' candles ago' : ''} ${ops[expr.op]} ${expr.other_field ? human(expr.other_field) + (expr.other_lag ? ' ' + expr.other_lag + ' candles ago' : '') : expr.value === undefined ? '' : Array.isArray(expr.value) ? expr.value.join(', ') : String(expr.value)}`;
   }
-  function renderExpression(expr, parent, replace, remove, preview) {
+  function renderExpression(expr, parent, replace, remove, preview, fixedRole=null) {
     const changed = () => { preview(); remember(); };
     const redraw = () => { renderBranches(); remember(); };
+    if(expr.if){
+      const group=node('div',undefined,parent,{class:'logic-group'});
+      if(!fixedRole){const role=node('select',undefined,label('IF group role',group),{'aria-label':'IF group role'});for(const v of ['activate','trigger'])node('option',v==='activate'?'Activate':'Trigger',role,{value:v});role.value=expr.stage||'activate';role.onchange=()=>{expr.stage=role.value;redraw();};}
+      node('p','IF selects THEN when true, ELSE when false. Missing IF data stays unknown. All parts use this group’s role and evaluation candle.',group,{class:'muted compact'});
+      for(const key of ['if','then','else']){const section=node('div',undefined,group);node('h4',key.toUpperCase(),section);renderExpression(expr[key],section,value=>expr[key]=value,null,preview,fixedRole||expr.stage||'activate');}
+      if(remove)button('Remove IF group',group,()=>{remove();redraw();});return;
+    }
     if (expr.all || expr.any || expr.not) {
       const group = node('div', undefined, parent, {class: 'logic-group'}); const heading = node('div', undefined, group, {class: 'group-heading'});
       const select = node('select', undefined, heading, {'aria-label': 'Group logic'});
@@ -155,17 +165,18 @@
       if (key !== 'not') {
         button('+ Condition', heading, () => { expr[key].push(defaultLeaf()); redraw(); });
         button('+ AND group', heading, () => { expr[key].push({all: [defaultLeaf()]}); redraw(); });
+        button('+ IF / THEN / ELSE',heading,()=>{expr[key].push({if:defaultLeaf(),then:defaultLeaf(),else:defaultLeaf(),stage:fixedRole||'activate'});redraw();});
         button('+ OR group', heading, () => { expr[key].push({any: [defaultLeaf()]}); redraw(); });
       }
       if (remove) button('Remove group', heading, () => { remove(); redraw(); });
       const children = key === 'not' ? [expr.not] : expr[key];
       children.forEach((child, index) => renderExpression(child, group, value => { if (key === 'not') expr.not = value; else children[index] = value; },
-        key === 'not' ? null : () => { children.splice(index, 1); if (!children.length) children.push(defaultLeaf()); }, preview));
+        key === 'not' ? null : () => { children.splice(index, 1); if (!children.length) children.push(defaultLeaf()); }, preview, fixedRole));
       return;
     }
     const row = node('div', undefined, parent, {class: 'predicate'});
-    const stage=node('select',undefined,label('Condition role',row),{'aria-label':'Condition role'});
-    node('option','Activate · fire the BUY/SELL',stage,{value:'activate'});node('option','Trigger · remember setup',stage,{value:'trigger'});stage.value=expr.stage||'activate';stage.onchange=()=>{expr.stage=stage.value;renderBranches();remember();};
+    if(!fixedRole){const stage=node('select',undefined,label('Condition role',row),{'aria-label':'Condition role'});
+    node('option','Activate · fire the BUY/SELL',stage,{value:'activate'});node('option','Trigger · remember setup',stage,{value:'trigger'});stage.value=expr.stage||'activate';stage.onchange=()=>{expr.stage=stage.value;renderBranches();remember();};}
     fieldSelect(expr.field, node('label', 'Input', row, {class: 'field'}), value => {
       expr.field = value; if (!('other_field' in expr) && expr.op !== 'in' && !['available', 'missing'].includes(expr.op)) {
         expr.value = '';
@@ -185,10 +196,10 @@
     if (!['available', 'missing'].includes(expr.op)) {
       const mode = node('select', undefined, label('Compare with', row)); node('option', 'A value', mode, {value: 'literal'}); if (expr.op !== 'in') node('option', 'Another input', mode, {value: 'field'});
       mode.value = 'other_field' in expr ? 'field' : 'literal'; mode.onchange = () => { if (mode.value === 'field') { expr.other_field = ''; delete expr.value; } else { delete expr.other_field; delete expr.other_lag; expr.value = ''; } redraw(); };
-      const operand = node('label', 'Value / input', row, {class: 'operand'});
+      const operand = node('label', 'Comparison value / input', row, {class: 'operand'});
       if ('other_field' in expr) {
         fieldSelect(expr.other_field, operand, value => { expr.other_field = value; changed(); });
-        const lag = node('input', undefined, node('label', 'Other candle: 0=current, 1=previous, 2=two ago', row, {class: 'lag'}), {type: 'number', min: 0, max: 1000,'aria-label':'Other lag'}); lag.value = expr.other_lag || 0; lag.onchange = () => { expr.other_lag = Number(lag.value); changed(); };
+        const lag = node('input', undefined, node('label', 'Comparison candle: 0=current, 1=previous, 2=two ago', row, {class: 'lag'}), {type: 'number', min: 0, max: 1000,'aria-label':'Comparison candle (candles ago)'}); lag.value = expr.other_lag || 0; lag.onchange = () => { expr.other_lag = Number(lag.value); changed(); };
       } else {
         const info = fieldInfo(expr.field); let value;
         if (info?.kind === 'boolean' && expr.op !== 'in') { value = node('select', undefined, operand); node('option','Choose a value…',value,{value:''}); node('option', 'true', value); node('option', 'false', value); value.value = String(expr.value); }
@@ -199,7 +210,7 @@
         };
       }
     }
-    const lag = node('input', undefined, node('label', 'Candle: 0=current, 1=previous, 2=two ago', row, {class: 'lag'}), {type: 'number', min: 0, max: 1000,'aria-label':'Lag (candles)'}); lag.value = expr.lag || 0; lag.onchange = () => { expr.lag = Number(lag.value); changed(); };
+    const lag = node('input', undefined, node('label', 'Input candle: 0=current, 1=previous, 2=two ago', row, {class: 'lag'}), {type: 'number', min: 0, max: 1000,'aria-label':'Input candle (candles ago)'}); lag.value = expr.lag || 0; lag.onchange = () => { expr.lag = Number(lag.value); changed(); };
     button('Group AND', row, () => { replace({all: [copy(expr), defaultLeaf()]}); redraw(); });
     button('Group OR', row, () => { replace({any: [copy(expr), defaultLeaf()]}); redraw(); });
     if (remove) button('Remove', row, () => { remove(); redraw(); });
@@ -230,14 +241,15 @@
       button('Duplicate', heading, () => { const b = copy(branch); b.id += '_copy_' + Date.now().toString(36); model.branches.splice(index+1, 0, b); renderBranches(); remember(); });
       button('Delete branch', heading, () => { model.branches.splice(index, 1); renderBranches(); remember(); });
       if(!positionTrail(branch)&&stageExpression(branch.when,'trigger')){
-        const timing=node('select',undefined,label('Activate after trigger',heading),{'aria-label':'Activation timing'});node('option',['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action)?'Same or later close → standing exit eligible':'Same or later close → execute at next candle open',timing,{value:'same_or_later'});node('option',['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action)?'Later close only → standing exit eligible':'Later close only → execute at next candle open',timing,{value:'later'});timing.value=branch.activation_timing||'same_or_later';timing.onchange=()=>{branch.activation_timing=timing.value;remember();};
+        const timing=node('select',undefined,label('Activation mode',heading),{'aria-label':'Activation timing'});for(const [value,title]of [['same_only','Instant · same trigger candle only'],['same_or_later','Allow delayed · same or any later candle'],['later','Delayed only · exclude trigger candle']])node('option',title,timing,{value});timing.value=branch.activation_timing||'same_or_later';timing.onchange=()=>{branch.activation_timing=timing.value;renderBranches();remember();};
+        node('p',branch.activation_timing==='same_only'?'IF Trigger and Activate both match at this candle close, THEN accept the signal. Otherwise discard this setup; do not activate it later.':'IF Trigger matches, remember setup. THEN check Activate at each eligible close. Candle offsets are relative to the candle being evaluated, not frozen at the trigger.',box,{class:'muted compact'});
       }
       const standing=branch.side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action);
       const execution=node('select',undefined,label(branch.side==='BUY'?'BUY execution':'SELL execution',heading),{'aria-label':branch.side+' execution timing'});
       node('option',standing?'Standing exit · may fill within a candle':'Open of the next candle after activation closes',execution,{value:standing?'standing':'next_open'});
       execution.value=standing?'standing':'next_open';execution.onchange=()=>{branch.execution_timing=execution.value;remember();};
       node('p',standing?'This exit uses a standing price order. Its fill may occur within a candle; the next-open setting applies to regular BUY/SELL signals.':'Activation is checked at a completed candle close. The simulated '+branch.side+' fills at the following candle’s opening price, with configured slippage.',box,{class:'muted compact'});
-      const preview = node('p', undefined, box, {class: 'rule-preview'}); const refresh = () => {const trigger=stageExpression(branch.when,'trigger'),activation=stageExpression(branch.when,'activate');preview.textContent = positionTrail(branch)?'While a position is open, arm the trailing exit at the profit threshold above. No indicator condition is required.':trigger?'Trigger: '+expressionText(trigger)+' → remember setup → Activate: '+(activation?expressionText(activation):'add an Activate condition'):expressionText(branch.when); }; refresh();
+      const preview = node('p', undefined, box, {class: 'rule-preview'}); const refresh = () => {const trigger=stageExpression(branch.when,'trigger'),activation=stageExpression(branch.when,'activate');preview.textContent = positionTrail(branch)?'While a position is open, arm the trailing exit at the profit threshold above. No indicator condition is required.':trigger?'Trigger: '+expressionText(trigger)+(branch.activation_timing==='same_only'?' → same candle only → Activate: ':' → remember setup → Activate: ')+(activation?expressionText(activation):'add an Activate condition'):expressionText(branch.when); }; refresh();
       if(positionTrail(branch))return;
       const details=node('details',undefined,box);node('summary','Edit conditions',details);details.open=branch.expanded??index===0;details.ontoggle=()=>{branch.expanded=details.open;remember();};renderExpression(branch.when, details, value => { branch.when = value; }, null, refresh);
     });

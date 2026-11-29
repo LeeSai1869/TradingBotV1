@@ -78,6 +78,25 @@ def main():
                     assert signal['trigger_known_time']==data['candles'][0]['close_time']+1,signal
                     assert signal['trigger_inputs']['feature.buy@lag0']['value']==1
                     assert signal['inputs']['feature.buy@lag0']['value']==0
+                    buy=page.locator('#branches-editor .branch').first
+                    buy.get_by_label('Activation timing',exact=True).select_option('same_only')
+                    page.locator('#save-config').click();expect(page.locator('#run-status')).to_contain_text('Strategy saved')
+                    page.reload();expect(page.locator('#run-strategy')).to_be_enabled()
+                    expect(page.locator('#branches-editor .branch').first.get_by_label('Activation timing',exact=True)).to_have_value('same_only')
+                    page.locator('#run-strategy').click();expect(page.locator('#run-status')).to_contain_text('Complete',timeout=20000)
+                    latest=max((root/'workspace/runs').glob('*/strategy_analysis.json.gz'),key=lambda p:p.stat().st_mtime)
+                    instant=json.load(gzip.open(latest,'rt'));assert not instant['signals']
+                    condition_config=config();condition_config['id']='Conditional fixture'
+                    condition_config['branches'][0]['when']={'all':[{'if':dict(field='feature.buy',op='eq',value=1),'then':dict(field='feature.rsi',op='gt',other_field='feature.rsi',other_lag=1),'else':dict(field='price.close',op='available'),'stage':'activate'}]}
+                    conditional=workspace.save_config({'config':condition_config})
+                    page.reload();expect(page.locator('#run-strategy')).to_be_enabled()
+                    page.locator('#preset-options summary').click();page.locator('#strategy-preset').select_option(conditional['key']);page.locator('#load-preset').click()
+                    expect(page.get_by_label('IF group role',exact=True)).to_have_value('activate')
+                    expect(page.get_by_label('Input candle (candles ago)',exact=True).first).to_have_value('0')
+                    expect(page.get_by_label('Comparison candle (candles ago)',exact=True)).to_have_value('1')
+                    page.locator('#run-strategy').click();expect(page.locator('#run-status')).to_contain_text('Complete',timeout=20000)
+                    latest=max((root/'workspace/runs').glob('*/strategy_analysis.json.gz'),key=lambda p:p.stat().st_mtime)
+                    conditional_report=json.load(gzip.open(latest,'rt'));assert conditional_report['signals'][0]['candle_open_time']==data['candles'][1]['open_time']
                     page.screenshot(path='/tmp/strategy-trigger-activate-report.png',full_page=True)
                     page.set_viewport_size(dict(width=390,height=844));page.wait_for_function('document.body.scrollWidth<=innerWidth')
                     # Legacy all-unknown reports must not imply a zero-return backtest.

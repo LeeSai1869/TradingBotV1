@@ -79,3 +79,28 @@ restrictions are identified separately from failed conditions. All waiting rows
 are retained in JSON; the table pages through 25 at a time. Download waiting
 evidence JSON exports the full list. Older reports require rerunning to populate
 this evidence. Changing display timezone also updates this table.
+
+## Instant activation and conditional groups
+
+Activation mode now has three explicit choices:
+
+- Instant (`same_only`): Trigger and Activate must match on the same close. A
+  failed or unknown activation discards that setup immediately. No later candle
+  can activate it; a new trigger match is required. Rejections are counted
+  separately from waiting evaluations and recorded in instant_rejections.
+- Allow delayed (`same_or_later`): preserve the existing remembered setup,
+  checking activation at the same close and subsequent eligible closes.
+- Delayed only (`later`): preserve the existing later-close-only restriction.
+
+Existing saved strategies retain their selected timing; no implicit migration.
+Regular execution remains next-candle-open. Input candle identifies the left
+operand's lag and Comparison candle the right operand's lag. These are relative
+to the candle currently being evaluated, not frozen trigger-time operands.
+
+Use **+ IF / THEN / ELSE** in any AND/OR group. The entire conditional has one
+role (Trigger or Activate); its guard and both outcomes inherit that role,
+including nested conditions. At the stage evaluation candle, IF true evaluates
+THEN, IF false evaluates ELSE, and IF unknown yields unknown. The unselected
+outcome is not evaluated. This is a conditional predicate, not a separate order
+or a change to position state. Existing AND/OR/NOT logic and next-open execution
+are retained. Waiting inspection records the IF guard and selected outcome.
