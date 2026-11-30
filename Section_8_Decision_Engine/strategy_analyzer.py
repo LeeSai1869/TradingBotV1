@@ -43,6 +43,9 @@ def validate_config(config):
     def expression(node, depth=0):
         if not isinstance(node, dict) or depth > 20:
             raise ValueError('Expression must be an object with nesting <=20')
+        if 'result' in node:
+            if set(node)!={'result'} or type(node['result']) is not bool:raise ValueError('Direct conditional result must be true or false')
+            return
         if 'if' in node:
             if set(node)-{'if','then','else','stage'} or not {'if','then','else'}<=set(node):raise ValueError('IF requires IF, THEN and ELSE expressions')
             if node.get('stage','activate') not in ('trigger','activate'):raise ValueError('Condition role must be Trigger or Activate')
@@ -226,6 +229,7 @@ class Memory:
         return value, None
 
     def evaluate(self, node, index, missing):
+        if 'result' in node:return node['result']
         if 'if' in node:
             guard=self.evaluate(node['if'],index,missing)
             return UNKNOWN if guard is UNKNOWN else self.evaluate(node['then' if guard else 'else'],index,missing)

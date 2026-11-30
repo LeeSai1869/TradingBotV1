@@ -97,6 +97,28 @@ class SignalTriggers(unittest.TestCase):
         report=a.analyze(p,c)
         self.assertEqual(report['signals'][0]['candle_open_time'],p['candles'][2]['open_time'])
 
+    def test_conditional_can_activate_directly_or_do_nothing(self):
+        p,c=self.staged();expr={'if':dict(field='feature.buy',op='eq',value=1),'then':{'result':True},'else':{'result':False}}
+        c['branches'][0]['when']=expr
+        report=a.analyze(p,c)
+        self.assertEqual(report['signals'][0]['candle_open_time'],0)
+        self.assertEqual(report['trades'][0]['entry_time'],p['candles'][1]['open_time'])
+        memory=a.Memory(p)
+        self.assertFalse(memory.evaluate(expr,1,set()))
+        self.assertEqual(a.expression_fields(expr),{'feature.buy'})
+        evidence=strategy_stages.explain(memory,expr,0)
+        self.assertEqual(evidence[-1]['path'],'Activate/THEN')
+        self.assertEqual(evidence[-1]['result'],'PASS')
+        expr['if']['field']='feature.absent'
+        self.assertIsNone(memory.evaluate(expr,0,set()))
+
+    def test_direct_outcome_does_not_bypass_other_branch_conditions(self):
+        p,c=self.staged();c['branches'][0]['when']={'all':[{'if':dict(field='price.close',op='available'),'then':{'result':True},'else':{'result':False}},dict(field='feature.rsi',op='gt',value=1000)]}
+        self.assertFalse(a.analyze(p,c)['signals'])
+        for bad in ('true',1,None):
+            c['branches'][0]['when']={'if':dict(field='price.close',op='available'),'then':{'result':bad},'else':{'result':False}}
+            with self.assertRaises(ValueError):a.validate_config(c)
+
     def test_all_trigger_conditions_must_match_their_group(self):
         p,c=self.staged();c['branches'][0]['when']['all'].insert(1,dict(field='feature.rsi',op='gt',value=100,stage='trigger'))
         self.assertFalse(a.analyze(p,c)['signals'])
