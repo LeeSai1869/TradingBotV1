@@ -152,3 +152,15 @@ orders; use alternative SELL branches instead. The unchanged source strategy is
 retained in the report. Expanded execution branches identify THEN/ELSE and action
 in branch coverage, accepted SELLs, and trade inspection, with exit parameters.
 This is offline replay; no live bot orders or runner data are changed.
+
+## IF outcomes that permit activation when the guard is false
+
+A direct PASS in ELSE means the IF group passes when the guard is false; it is
+not an instruction to ignore that case. THEN PASS + ELSE PASS consequently
+passes for either known guard result. The editor and report now warn about this
+combination. Choice labels explicitly say Activate when IF is true/false. Newly
+added IF groups default ELSE to Do nothing. Existing saved configurations are
+never rewritten automatically. To require IF conditions to filter a signal, use
+THEN Activate (or further conditions) and ELSE Do nothing. Ordinary three-valued
+logic still applies: false AND unknown is false, so a known false guard may
+select ELSE even when other operands are missing; unknown guards select neither.
