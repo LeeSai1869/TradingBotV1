@@ -74,6 +74,7 @@ async def exercise_live(base, library):
             assert await page.evaluate('liveSeries.data().at(-1).close') == 132
             print('PASS: history browsing pauses live requests and returning to newest resumes ticks',flush=True)
 
+            await page.evaluate('liveAudit.setData=0')
             # A new forming interval is visible while the stored close is delayed.
             state['bar']=quote(T+STEP,133)
             await page.evaluate('DataCache.refreshStored().then(()=>DataCache.refreshLive())')
@@ -94,6 +95,15 @@ async def exercise_live(base, library):
             assert await page.evaluate('(t)=>DataCache.bars.find(b=>b.open_time === t).features.ema50',T) == 129
             assert await page.evaluate('(t)=>DataCache.bars.find(b=>b.open_time === t).provisional',T) is None
             assert db.count_klines('BTCUSDT','15m') == count+1
+            assert await page.evaluate('liveAudit.setData') == 0
+            await page.evaluate('''async () => {
+                const candles=await import('/overlays/candles/index.js');
+                const data={...DataCache,bars:DataCache.renderBars};
+                for(let i=0;i<5;i++) candles.update(Canvas.chart,data,{op:'stored-refresh'});
+            }''')
+            assert await page.evaluate('liveAudit.setData') == 0
+            assert await page.evaluate('liveSeries.data().at(-1).close') == 133
+            print('PASS: stationary refreshes and rollover preserve native candle series',flush=True)
             print('PASS: rollover follows the new candle and later reconciles the stored close',flush=True)
 
             state.update(bar=None,status='unavailable',error='test upstream unavailable')
