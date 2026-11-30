@@ -34,6 +34,12 @@ def main():
                     assert int(page.locator('#replay-since').input_value()[:4])==expected_end.year-4
                     page.locator('#replay-period').select_option('full')
                     expect(page.locator('#replay-until')).to_have_value('')
+                    labels=page.evaluate("() => Object.fromEntries(['feature.di_spread','di.abs_spread','feature.wick_ratio','feature.lower_wick_ratio','feature.lower_wick_body_ratio'].map(k=>[k,StrategyReport.fieldLabel(k)]))")
+                    assert labels['feature.di_spread']!=labels['di.abs_spread']
+                    assert 'stored' in labels['feature.di_spread']
+                    assert labels['feature.lower_wick_body_ratio']=='Lower wick / body'
+                    assert labels['feature.lower_wick_ratio']=='Lower wick / candle range'
+                    assert labels['feature.wick_ratio']=='Upper wick / candle range (legacy)'
                     page.locator('#preset-options summary').click();page.locator('#strategy-preset').select_option(saved['key']);page.locator('#load-preset').click()
                     buy=page.locator('#branches-editor .branch').first
                     expect(buy.get_by_label('BUY execution timing',exact=True)).to_have_value('next_open')
