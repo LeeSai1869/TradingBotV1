@@ -127,3 +127,28 @@ available for conditional targets and restores the retained condition editor.
 Existing saved conditional take-profit rules keep their configured predicates.
 Target-only mode is inferred on reload/import from the unconditional predicate.
 Additional hard-stop settings remain independent and are not altered here.
+
+## THEN / ELSE exit actions
+
+In an Activate-role SELL IF group, THEN and ELSE also offer Take profit and
+Trailing SELL. Set the target net percentage, or trailing activation net
+percentage and distance, directly in that outcome. Check further conditions,
+Activate, and Do nothing remain available. These actions are not BUY outcomes or
+Trigger-only outcomes. They must be selected by an IF branch, not an IF guard.
+
+The analyzer compiles the selector into ordinary alternative SELL exit rules.
+The selected action's IF guard and any surrounding AND conditions are evaluated
+at the completed candle; standing eligibility starts from the following candle,
+without reading the current candle's future close. Missing IF data selects
+neither action. An already armed trailing stop stays armed until position exit,
+even if the IF later selects another outcome. A newly eligible take-profit
+order can also exit the position according to the existing OHLC execution model.
+Hard-stop settings remain independent and unchanged.
+
+Use one conditional exit selector per SELL branch, optionally nested within its
+THEN/ELSE paths and gated by AND conditions. OR/NOT combinations around exit
+actions and multiple sibling exit selectors are rejected to avoid ambiguous
+orders; use alternative SELL branches instead. The unchanged source strategy is
+retained in the report. Expanded execution branches identify THEN/ELSE and action
+in branch coverage, accepted SELLs, and trade inspection, with exit parameters.
+This is offline replay; no live bot orders or runner data are changed.

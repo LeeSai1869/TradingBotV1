@@ -43,6 +43,10 @@ def validate_config(config):
     def expression(node, depth=0):
         if not isinstance(node, dict) or depth > 20:
             raise ValueError('Expression must be an object with nesting <=20')
+        if 'exit_action' in node:
+            from .conditional_exits import validate
+            validate(node,'SELL',allowed=True)
+            return
         if 'result' in node:
             if set(node)!={'result'} or type(node['result']) is not bool:raise ValueError('Direct conditional result must be true or false')
             return
@@ -128,6 +132,8 @@ def validate_config(config):
         elif 'target_profit_pct' in branch:
             raise ValueError('Profit target requires a take-profit branch')
         expression(branch['when'])
+        from .conditional_exits import validate as validate_exits
+        validate_exits(branch['when'],branch['side'])
         if strategy_stages.project(branch['when'],'activate') is None:raise ValueError('Each branch needs an Activate condition')
     if {b['side'] for b in branches} != {'BUY', 'SELL'}:
         raise ValueError('Provide at least one BUY and one SELL branch')
@@ -309,8 +315,10 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
         validate_config(probe)
     memory = Memory(source)
     rows = memory.rows
-    trailing = [b for b in config['branches'] if b.get('action')=='TRAILING_SELL']
-    standing = [b for b in config['branches'] if b.get('action') in ('TRAILING_SELL','TAKE_PROFIT')]
+    from .conditional_exits import expand
+    execution_branches=expand(config['branches'])
+    trailing = [b for b in execution_branches if b.get('action')=='TRAILING_SELL']
+    standing = [b for b in execution_branches if b.get('action') in ('TRAILING_SELL','TAKE_PROFIT')]
     risk_budget = .5 if source.get('version') in ('pivot-candle-source-v1','memory-candle-source-v1') or standing else None
     execution = EXECUTION | config.get('execution', {})
     if 'hard_stop_pct' in execution:risk_budget=execution['hard_stop_pct']
@@ -335,10 +343,10 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
                     since=since, until=until, execution=execution, fill='NEXT_CANDLE_OPEN', initial_state='WAIT_BUY')
     config_id = digest(config)
     signals, trades = [], []
-    programs={b['id']:(strategy_stages.project(b['when'],'trigger'),strategy_stages.project(b['when'],'activate')) for b in config['branches']}
+    programs={b['id']:(strategy_stages.project(b['when'],'trigger'),strategy_stages.project(b['when'],'activate')) for b in execution_branches}
     armed={};setup_events=[];waiting_evaluations=[];instant_rejections=[]
     diagnostics = {b['id']: dict(side=b['side'], evaluated=0, true=0, false=0, unknown=0, accepted=0,
-                                same_side_suppressed=0, setups_armed=0, waiting_activation=0, tie_matches=0, missing_fields=Counter()) for b in config['branches']}
+                                same_side_suppressed=0, setups_armed=0, waiting_activation=0, tie_matches=0, missing_fields=Counter()) for b in execution_branches}
     waiting = 'BUY'
     position = pending = None
     invalid_prices = gaps = 0
@@ -427,7 +435,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
             waiting = 'BUY'
             continue
         matches, trail_matches = [], []
-        for branch in config['branches']:
+        for branch in execution_branches:
             stats = diagnostics[branch['id']]
             stats['evaluated'] += 1
             missing = set()
@@ -476,7 +484,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
         if setup:
             signal.update(trigger_known_time=setup['known_time'],trigger_candle_time=setup['candle_open_time'],trigger_inputs=setup['inputs'])
             setup_events.append(dict(type='ACTIVATE',branch_id=matches[0],side=side,known_time=signal['known_time'],trigger_known_time=setup['known_time']))
-        operands = set().union(*(expression_operands(b['when']) for b in config['branches'] if b['id'] in matches))
+        operands = set().union(*(expression_operands(b['when']) for b in execution_branches if b['id'] in matches))
         operands.update((field, 0) for field in report_fields)
         signal['inputs'] = {f'{field}@lag{lag}': dict(zip(('value', 'missing_reason'), memory.value(i, field, lag)))
                             for field, lag in sorted(operands)}
@@ -510,7 +518,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
     result = dict(version=VERSION, config=config, config_digest=config_id, contract=contract,
                   run_id=digest(dict(contract=contract, config_digest=config_id)), candles_scanned=len(selected), candles_evaluated=len(selected)-invalid_prices,
                   test_status='BLOCKED_INPUTS' if blocked else 'COMPLETED',
-                  signals=signals, trades=trades, setup_events=setup_events,waiting_evaluations=waiting_evaluations,instant_rejections=instant_rejections,pending_setups=list(armed.values()),waiting_for=waiting, branch_diagnostics=diagnostics,
+                  execution_branches=execution_branches,signals=signals, trades=trades, setup_events=setup_events,waiting_evaluations=waiting_evaluations,instant_rejections=instant_rejections,pending_setups=list(armed.values()),waiting_for=waiting, branch_diagnostics=diagnostics,
                   summary=summarize(trades, execution['initial_capital']), yearly=yearly,
                   invalid_price_candles=invalid_prices, price_gaps=gaps, unavailable_feature_fields=missing_features,
                   fields_used=fields, report_fields=report_fields, available_feature_fields=sorted(memory.features),

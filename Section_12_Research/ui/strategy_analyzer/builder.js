@@ -54,7 +54,8 @@
     if(expr.not){const child=stageExpression(expr.not,stage);return child?{not:child}:null;}
     return (expr.stage||'activate')===stage?expr:null;
   }
-  function configuredExpression(expr){return !!(expr && (typeof expr.result==='boolean' || expr.field || (expr.if&&[expr.if,expr.then,expr.else].some(configuredExpression)) || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
+  function hasExitChoice(expr){return !!(expr&&(expr.exit_action||(expr.if&&['if','then','else'].some(k=>hasExitChoice(expr[k])))||(expr.all||expr.any||[]).some(hasExitChoice)||(expr.not&&hasExitChoice(expr.not))));}
+  function configuredExpression(expr){return !!(expr && (expr.exit_action || typeof expr.result==='boolean' || expr.field || (expr.if&&[expr.if,expr.then,expr.else].some(configuredExpression)) || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
   function positionExit(branch){return branch.side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action)&&(branch.condition_mode==='position'||(!branch.condition_mode&&(!configuredExpression(branch.when)||(branch.when?.field==='price.close'&&branch.when?.op==='available'&&!branch.when?.lag))));}
   document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.field-dropdown[open]'))if(!menu.contains(e.target))menu.open=false;});
   function hardStopSetting(){return $('hard-stop-mode').value==='source'?{}:{hard_stop_pct:$('hard-stop-mode').value==='off'?null:Number($('hard-stop-pct').value)};}
@@ -69,7 +70,7 @@
     if (!config.id) throw Error('Give your strategy a name.');
     if (!config.branches.some(b => b.side === 'BUY') || !config.branches.some(b => b.side === 'SELL')) throw Error('Enable at least one BUY and one SELL branch.');
     function validateRule(expr, side) {
-      if(typeof expr.result==='boolean')return;
+      if(expr.exit_action||typeof expr.result==='boolean')return;
       if(expr.if){for(const key of ['if','then','else'])validateRule(expr[key],side);return;}
       if (expr.all || expr.any) {
         const children=expr.all || expr.any;
@@ -141,6 +142,7 @@
   }
   function defaultLeaf() { return {field:'',op:'',value:''}; }
   function expressionText(expr) {
+    if(expr.exit_action)return expr.exit_action==='TAKE_PROFIT'?`TAKE PROFIT at ${expr.target_profit_pct}% net`:`TRAILING SELL: activate at ${expr.trail.activation_profit_pct}% net, trail ${expr.trail.distance_pct}%`;
     if(typeof expr.result==='boolean')return expr.result?'PASS (no further conditions)':'DO NOTHING';
     if(expr.if)return `IF ${expressionText(expr.if)} THEN ${expressionText(expr.then)} ELSE ${expressionText(expr.else)}`;
     if (expr.all || expr.any) return '(' + (expr.all || expr.any).map(expressionText).join(expr.all ? ' AND ' : ' OR ') + ')';
@@ -161,10 +163,18 @@
         if(key!=='if'){
           const outcome=node('select',undefined,label(key.toUpperCase()+' outcome',section),{'aria-label':key.toUpperCase()+' outcome'});
           for(const [value,title]of [['conditions','Check further conditions'],['pass',(fixedRole||expr.stage||'activate')==='trigger'?'Trigger met · no further conditions':'Activate · no further conditions'],['fail','Do nothing']])node('option',title,outcome,{value});
-          outcome.value=typeof expr[key].result==='boolean'?(expr[key].result?'pass':'fail'):'conditions';
-          outcome.onchange=()=>{const saved=conditionalDrafts.get(expr)||{};if(typeof expr[key].result!=='boolean')saved[key]=copy(expr[key]);conditionalDrafts.set(expr,saved);expr[key]=outcome.value==='conditions'?(saved[key]||defaultLeaf()):{result:outcome.value==='pass'};redraw();};
+          const canExit=(fixedRole||expr.stage||'activate')==='activate'&&!!parent.closest('.branch.sell');
+          if(canExit){node('option','Take profit',outcome,{value:'take_profit'});node('option','Trailing SELL',outcome,{value:'trailing'});}
+          outcome.value=expr[key].exit_action?(expr[key].exit_action==='TAKE_PROFIT'?'take_profit':'trailing'):typeof expr[key].result==='boolean'?(expr[key].result?'pass':'fail'):'conditions';
+          outcome.onchange=()=>{const saved=conditionalDrafts.get(expr)||{};if(typeof expr[key].result!=='boolean'&&!expr[key].exit_action)saved[key]=copy(expr[key]);conditionalDrafts.set(expr,saved);expr[key]=outcome.value==='conditions'?(saved[key]||defaultLeaf()):outcome.value==='take_profit'?{exit_action:'TAKE_PROFIT',target_profit_pct:1}:outcome.value==='trailing'?{exit_action:'TRAILING_SELL',trail:{activation_profit_pct:1,distance_pct:.5}}:{result:outcome.value==='pass'};redraw();};
         }
-        if(typeof expr[key].result==='boolean')node('p',expr[key].result?'This IF group passes without additional conditions. The branch’s other conditions and execution timing still apply.':'This IF group does not pass. No signal is produced by this outcome.',section,{class:'muted compact'});
+        if(expr[key].exit_action){
+          const action=expr[key];
+          const settings=action.exit_action==='TAKE_PROFIT'?[['target_profit_pct','Take profit at net (%)',.001]]:[['activation_profit_pct','Trailing activation at net (%)',0],['distance_pct','Trailing distance (%)',.001]];
+          for(const [key2,title,min]of settings){const input=node('input',undefined,label(title,section),{type:'number',min,step:.1,'aria-label':key.toUpperCase()+' '+title});input.value=action.exit_action==='TAKE_PROFIT'?action[key2]:action.trail[key2];input.onchange=()=>{if(action.exit_action==='TAKE_PROFIT')action[key2]=Number(input.value);else action.trail[key2]=Number(input.value);changed();};}
+          node('p','This outcome enables a standing exit from the next candle, using this completed candle’s IF result. A trailing stop, once armed, stays armed until the position closes.',section,{class:'muted compact'});
+        }
+        else if(typeof expr[key].result==='boolean')node('p',expr[key].result?'This IF group passes without additional conditions. The branch’s other conditions and execution timing still apply.':'This IF group does not pass. No signal is produced by this outcome.',section,{class:'muted compact'});
         else renderExpression(expr[key],section,value=>expr[key]=value,null,preview,fixedRole||expr.stage||'activate');
       }
       if(remove)button('Remove IF group',group,()=>{remove();redraw();});return;
@@ -262,7 +272,7 @@
         const timing=node('select',undefined,label('Activation mode',heading),{'aria-label':'Activation timing'});for(const [value,title]of [['same_only','Instant · same trigger candle only'],['same_or_later','Allow delayed · same or any later candle'],['later','Delayed only · exclude trigger candle']])node('option',title,timing,{value});timing.value=branch.activation_timing||'same_or_later';timing.onchange=()=>{branch.activation_timing=timing.value;renderBranches();remember();};
         node('p',branch.activation_timing==='same_only'?'IF Trigger and Activate both match at this candle close, THEN accept the signal. Otherwise discard this setup; do not activate it later.':'IF Trigger matches, remember setup. THEN check Activate at each eligible close. Candle offsets are relative to the candle being evaluated, not frozen at the trigger.',box,{class:'muted compact'});
       }
-      const standing=branch.side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action);
+      const standing=branch.side==='SELL'&&(['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action)||hasExitChoice(branch.when));
       const execution=node('select',undefined,label(branch.side==='BUY'?'BUY execution':'SELL execution',heading),{'aria-label':branch.side+' execution timing'});
       node('option',standing?'Standing exit · may fill within a candle':'Open of the next candle after activation closes',execution,{value:standing?'standing':'next_open'});
       execution.value=standing?'standing':'next_open';execution.onchange=()=>{branch.execution_timing=execution.value;remember();};
