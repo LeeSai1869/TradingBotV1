@@ -6,6 +6,27 @@ let series = null;
 let currentPriceLine = null;
 let currentPriceRay = null;
 let latestPlottedTime = null;
+let plottedPoints = [];
+
+const samePoint = (a,b) => a?.time===b?.time &&
+    ["open","high","low","close"].every(key=>a?.[key]===b?.[key]);
+
+function syncPoints(points, reset) {
+    // Feature repairs change row metadata, not OHLC. Keep the native candle
+    // series intact; rebuilding it also rebuilds its time-axis/autoscale state.
+    const tail = plottedPoints.length - 1;
+    const incremental = !reset && tail >= 0 && points.length >= plottedPoints.length &&
+        plottedPoints.every((point,index)=>index===tail || samePoint(point,points[index])) &&
+        points[tail]?.time===plottedPoints[tail].time;
+    if (incremental) {
+        if (!samePoint(plottedPoints[tail],points[tail])) series.update(points[tail]);
+        for(let index=tail+1;index<points.length;index++) series.update(points[index]);
+    } else if (reset || points.length!==plottedPoints.length ||
+               !points.every((point,index)=>samePoint(point,plottedPoints[index]))) {
+        series.setData(points);
+    }
+    plottedPoints=points;
+}
 
 // A native price line spans the entire pane. Draw the live-price ray ourselves
 // so it begins at the newest candle, with a dotted reference in history.
@@ -113,7 +134,7 @@ export function update(chart, data, options = {}) {
     if (!series) return;
 
     series.applyOptions({ ...window.Composer?.config.candleStyle, visible: options.visible !== false });
-    series.setData(_toPoints(data.bars));
+    syncPoints(_toPoints(data.bars), options.resetViewport || options.op === "reload");
     latestPlottedTime=data.bars?.at(-1)?.time??null;
     updateCurrentPrice(data.liveQuote||data.bars?.findLast(bar=>!bar.provisional),
         !!data.liveQuote && data.liveStatus !== "live");
@@ -134,7 +155,10 @@ export function update(chart, data, options = {}) {
 // A forming-price tick updates one point, without rebuilding history/EMA/markers.
 export function updateLive(chart, bar) {
     if (!series || !bar) return;
-    series.update({ ...bar.client, time: bar.time });
+    const point={ ...bar.client, time: bar.time };
+    series.update(point);
+    if(plottedPoints.at(-1)?.time===point.time) plottedPoints[plottedPoints.length-1]=point;
+    else plottedPoints.push(point);
     latestPlottedTime=bar.time;
     currentPriceRay.requestUpdate?.();
 }
@@ -152,4 +176,4 @@ export function getSeries() {
 
 export function updateQuote(chart,bar,stale){if(series)updateCurrentPrice(bar,stale);}
 
-export function clear(){if(series){series.setData([]);latestPlottedTime=null;updateCurrentPrice(null);}}
+export function clear(){if(series){series.setData([]);plottedPoints=[];latestPlottedTime=null;updateCurrentPrice(null);}}
