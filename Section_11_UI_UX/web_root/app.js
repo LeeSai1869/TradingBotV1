@@ -73,6 +73,7 @@ async function loadAll() {
         if (!dragging && range && range.from <= PREFETCH_BARS && DataCache.nextBefore !== null) {
             void DataCache.prefetchOlder();
         }
+        if(!dragging&&range&&DataCache.newerAvailable&&range.to>=DataCache.renderBars.length-PREFETCH_BARS){void DataCache.prefetchNewer();}
     }
 
     function render() {
@@ -105,7 +106,7 @@ async function loadAll() {
                     range.to >= renderedBars.length - 2;
                 const shift = following ? bars.length - renderedBars.length
                     : logicalShift(renderedBars, bars);
-                if (shift) target = { from: range.from + shift, to: range.to + shift };
+                if (shift || op === "history") target = { from: range.from + shift, to: range.to + shift };
             }
             // All consumers receive the same canonical bars. No visual fetches
             // its own candles/features/decisions, and no visible history is evicted.

@@ -18,3 +18,13 @@ The same module shortens existing Trading Bot to Bot, and Trading Analysis or
 Strategy Analyzer to Analysis. It observes late-mounted toolbar buttons and keeps
 the original label as a tooltip without replacing button event handlers. This
 allows the Mac's local workspace/server integration to remain untouched.
+
+Historical windows support forward pages as well as older pages. Scrolling near
+the cached right edge requests /api/bars with an exclusive after timestamp and
+appends the next chronological stored page. Viewport coordinates are restored
+after appending so the chart library cannot auto-follow the new last bar. A
+date-jumped cache remains in historicalMode, preventing the live tail poll from
+replacing it with current candles. Latest explicitly clears this mode. A forward
+response must echo its cursor, so an older server cannot silently return the
+latest window when it does not recognize after. Storage-epoch changes produce a
+reload-date message instead of redirecting a historical view to the present.

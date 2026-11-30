@@ -315,6 +315,22 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     return {"bars": bars, "next_before": bars[0]['open_time'] if has_more else None, "history_pending":cursor is not None}
 
 
+def read_state_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.):
+    """Next ascending stored page after an exclusive timestamp, with full bar data."""
+    if type(after) is not int or after<0 or not 1<=limit<=1000:raise ValueError('Invalid forward cursor or limit')
+    if not klines_store.DB_PATH.exists():return {'bars':[],'next_after':None,'after':after}
+    conn=_read_connection(klines_store.DB_PATH)
+    try:times=conn.execute('SELECT open_time FROM klines WHERE symbol=? AND interval=? AND open_time>? ORDER BY open_time LIMIT ?',(symbol,interval,after,limit+1)).fetchall()
+    finally:conn.close()
+    if not times:return {'bars':[],'next_after':None,'after':after}
+    end=times[min(limit,len(times))-1][0]+1
+    packet=read_state_page(symbol,interval,limit,before=end,fee_bps=fee_bps,slippage_bps=slippage_bps)
+    packet['bars']=[b for b in packet['bars'] if b['open_time']>after]
+    packet['after']=after
+    packet['next_after']=packet['bars'][-1]['open_time'] if len(times)>limit and packet['bars'] else None
+    return packet
+
+
 def read_analysis_reference(symbol,interval,reference,before,fee_bps=4.,slippage_bps=2.):
     """Rebuild a supplied canonical reference, then advance bounded raw OHLC only.
 

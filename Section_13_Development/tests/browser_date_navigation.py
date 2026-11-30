@@ -46,6 +46,35 @@ async def exercise(base,library):
         await page.wait_for_function('!DataCache.loading&&DataCache.alertReference===null&&DataCache.atLiveEdge')
         assert await page.evaluate('DataCache.latestBar.open_time')==1781654400000-900000
         await page.get_by_role('button',name='Go to date',exact=True).click()
+        # Jump much farther back and scroll beyond the cached right edge.
+        await page.get_by_label('Navigate to',exact=True).select_option('date')
+        old_point=1781654400000-6000*900000
+        await page.get_by_label('Date / From (UTC)',exact=True).fill(iso(old_point))
+        await page.locator('#chart-date-dialog').get_by_role('button',name='Go',exact=True).click()
+        await page.wait_for_function('document.querySelector("#chart-date-status").textContent.includes("candles displayed")')
+        await page.locator('#chart-date-dialog').get_by_role('button',name='Close',exact=True).click()
+        await settle(page)
+        await page.wait_for_function('!DataCache._newerPromise&&!DataCache._olderPromise')
+        response=await page.request.get(base+'/api/bars?symbol=BTCUSDT&interval=15m&after=1&before=2')
+        assert response.status==400
+        cursor=await page.evaluate('DataCache.bars.at(-1).open_time')
+        requests=[];page.on('request',lambda request:requests.append(request.url))
+        anchor=await page.evaluate('''() => {const n=DataCache.renderBars.length;const anchor=DataCache.renderBars[n-80].open_time;Canvas.chart.timeScale().setVisibleLogicalRange({from:n-80,to:n+80});return anchor;}''')
+        await page.wait_for_function('(cursor)=>DataCache.bars.at(-1).open_time>cursor',arg=cursor)
+        await settle(page)
+        visible_start=await page.evaluate('''() => {const r=Canvas.chart.timeScale().getVisibleLogicalRange();return DataCache.renderBars[Math.ceil(r.from)].open_time;}''')
+        assert visible_start==anchor,(visible_start,anchor)
+        assert await page.evaluate('DataCache.historicalMode&&!DataCache.atLiveEdge')
+        assert await page.evaluate('DataCache.refreshStored()') is False
+        assert any('after=' in url for url in requests),requests
+        assert not any('/api/bars?' in url and 'before=' not in url and 'after=' not in url for url in requests),requests
+        # Reverse direction without losing the historical location.
+        older=await page.evaluate('DataCache.bars[0].open_time')
+        await page.evaluate('Canvas.chart.timeScale().setVisibleLogicalRange({from:0,to:150})')
+        await page.wait_for_function('(older)=>DataCache.bars[0].open_time<older',arg=older)
+        assert await page.evaluate('DataCache.historicalMode&&!DataCache.atLiveEdge')
+        await page.get_by_role('button',name='Go to latest candle',exact=True).click()
+        await page.wait_for_function('!DataCache.loading&&!DataCache.historicalMode&&DataCache.atLiveEdge')
         assert not errors,errors
         await page.screenshot(path='/tmp/chart-date-navigation.png',full_page=True)
         print('PASS UTC point and multi-page range navigation, visible boundaries, scope, date validation, dynamic compact labels')
