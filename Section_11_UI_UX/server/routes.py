@@ -85,6 +85,8 @@ def handle_get(path, raw_qs, server):
         try:
             limit = int(qs.get("limit", ["1000"])[0])
             before = int(qs["before"][0]) if "before" in qs else None
+            after = int(qs["after"][0]) if "after" in qs else None
+            if after is not None and (after<0 or before is not None):raise ValueError("Invalid forward cursor")
             analysis_reference=int(qs['analysis_reference'][0]) if 'analysis_reference' in qs else None
             if analysis_reference is not None and analysis_reference<0:raise ValueError('Invalid reference')
             fee_bps=float(qs.get('fee_bps',['4'])[0]);slippage_bps=float(qs.get('slippage_bps',['2'])[0])
@@ -110,28 +112,28 @@ def handle_get(path, raw_qs, server):
             epochs = data_policy.read()['epochs']
             packet = {"symbol": symbol, "interval": interval,
                       "storage_epoch": f"{epochs.get(f'symbol:{symbol}', 0)}:{epochs.get(f'interval:{interval}', 0)}",
-                      **db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference)}
+                      **(db.read_state_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference))}
             active = data_policy.enabled(symbol, interval)
-            if before is None:
+            if before is None and after is None:
                 packet['feature_progress']=db.read_feature_progress(symbol,interval,packet['bars'][-1]['open_time'] if packet['bars'] else None,history_pending=packet.get('history_pending',False))
                 packet['feature_progress']['active']=active
-            if before is None and qs.get('sr_zones',['0'])[0]=='1':
+            if before is None and after is None and qs.get('sr_zones',['0'])[0]=='1':
                 packet['sr_snapshot']=db.read_sr_snapshot(symbol,interval)
-            if before is None and sr_frames:
+            if before is None and after is None and sr_frames:
                 packet['sr_frames']={tf:_sr_frame(symbol,tf) for tf in sr_frames}
-            if before is None and frames:
+            if before is None and after is None and frames:
                 packet['fvg_frames']={tf:_fvg_frame(symbol,tf,known.get(tf)) for tf in frames}
-            if before is None and qs.get('fvg_current',['0'])[0]=='1':
+            if before is None and after is None and qs.get('fvg_current',['0'])[0]=='1':
                 packet.setdefault('fvg_frames',{})['current']=_fvg_frame(symbol,interval,known.get('current'),include_bars=False)
-            if before is None and qs.get('liquidity',['0'])[0]=='1':
+            if before is None and after is None and qs.get('liquidity',['0'])[0]=='1':
                 packet['liquidity']=liquidity.snapshot(symbol)
-            if before is None and qs.get('volume_profile',['0'])[0]=='1':
+            if before is None and after is None and qs.get('volume_profile',['0'])[0]=='1':
                 packet['volume_profile']=volume_profile.snapshot(symbol,interval,packet['bars'][-1] if packet['bars'] else None,packet['storage_epoch'])
         if qs.get("compact", ["0"])[0] == "1":
             for bar in packet["bars"]:
                 if bar["features"] is not None:
                     bar["features"] = {key: value for key, value in bar["features"].items() if value is not None}
-        if before is None and qs.get("live", ["0"])[0] == "1":
+        if before is None and after is None and qs.get("live", ["0"])[0] == "1":
             packet["live"] = live_candle.get_snapshot(symbol, interval) if active else {
                 "bar": None, "status": "inactive", "as_of": None, "error": None}
         return 200, packet

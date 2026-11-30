@@ -26,6 +26,9 @@ const DataCache = {
     error: null,
     _reloadGeneration: 0,
     _olderPromise: null,
+    _newerPromise: null,
+    newerAvailable: false,
+    historicalMode: false,
     _refreshPromise: null,
     _latestSignature: null,
     _refreshCount: 0,
@@ -105,10 +108,10 @@ const DataCache = {
         return packet;
     },
 
-    async _fetchPage(symbol, timeframe, limit, before = null, includeLive = true) {
+    async _fetchPage(symbol, timeframe, limit, before = null, includeLive = true, after = null) {
         const generation=this._reloadGeneration;
         const qs = new URLSearchParams({ symbol, interval: timeframe, limit, compact: "1" });
-        if(before===null){
+        if(before===null&&after===null){
             const reference=this.symbol===symbol&&this.timeframe===timeframe?[...this.bars].reverse().find(b=>b.signal_context)?.signal_context:null;
             if(Number.isFinite(reference?.open_time))qs.set('analysis_reference',String(reference.open_time));
             if(Object.entries(window.Composer?.config.featureStyles||{}).some(([key,value])=>(['support_zones','resistance_zones','inst_support_zones','inst_resistance_zones'].includes(key)||/_(ob|breaker)_zones$/.test(key))&&value?.visible))qs.set('sr_zones','1');
@@ -126,10 +129,11 @@ const DataCache = {
         }
         const costs=window.Composer?.config.featureStyles?.opportunity_buy_1;
         if(costs){qs.set('fee_bps',String(costs.feeBps??4));qs.set('slippage_bps',String(costs.slippageBps??2));}
-        if(before===null&&['liquidity_bids','liquidity_asks','liquidity_heatmap'].some(k=>window.Composer?.config.featureStyles?.[k]?.visible))qs.set('liquidity','1');
-        if(before===null && Object.entries(window.Composer?.config.featureStyles||{}).some(([k,v])=>k.startsWith('vp_')&&v.visible))qs.set('volume_profile','1');
+        if(before===null&&after===null&&['liquidity_bids','liquidity_asks','liquidity_heatmap'].some(k=>window.Composer?.config.featureStyles?.[k]?.visible))qs.set('liquidity','1');
+        if(before===null&&after===null && Object.entries(window.Composer?.config.featureStyles||{}).some(([k,v])=>k.startsWith('vp_')&&v.visible))qs.set('volume_profile','1');
+        if(after!==null)qs.set("after",String(after));
         if (before !== null) qs.set("before", before);
-        else if (this.liveEnabled && includeLive) qs.set("live", "1");
+        else if (after === null && this.liveEnabled && includeLive) qs.set("live", "1");
         for (let attempt = 0; attempt < 3; attempt++) {
             if(generation!==this._reloadGeneration)throw Object.assign(new Error('Superseded chart request'),{name:'AbortError'});
             const controller = new AbortController();
@@ -179,7 +183,7 @@ const DataCache = {
         const start = Math.max(0, Math.min(this.bars.length - WINDOW_BARS,
             Math.floor((range.from + range.to) / 2) - WINDOW_BARS / 2));
         this.activeBars = this.bars.slice(start, start + WINDOW_BARS);
-        this.atLiveEdge = range.to >= this.bars.length - 2;
+        this.atLiveEdge = !this.historicalMode && this.alertReference == null && range.to >= this.bars.length - 2;
     },
 
     async _fetchChartPrices(symbol, timeframe) {
@@ -207,7 +211,7 @@ const DataCache = {
         this._requests.clear();
         Object.assign(this, { symbol, timeframe, bars: [], activeBars: [], latestBar: null,
             nextBefore: null, loading: true, atLiveEdge: true, error: null,
-            _olderPromise: null, _refreshPromise: null, _livePromise: null, _latestSignature: null, _refreshCount: 0,
+            _olderPromise: null, _newerPromise: null, newerAvailable: before!==null, historicalMode: before!==null, _refreshPromise: null, _livePromise: null, _latestSignature: null, _refreshCount: 0,
             _fullRefreshVersion: 0, _appliedFullRefreshVersion: 0,
             historyPending: false, liveBars: [],
             liveQuote: keepQuote ? this.liveQuote : null, _quoteAsOf: keepQuote ? this._quoteAsOf : null,
@@ -278,6 +282,7 @@ const DataCache = {
         const work = request.then(packet => {
             if (generation !== this._reloadGeneration || cursor !== this.nextBefore) return false;
             if ((packet.storage_epoch ?? "0:0") !== this._storageEpoch) {
+                if(this.historicalMode||this.alertReference!=null)throw new Error('Stored history changed. Reload this historical date to continue.');
                 return this.loadInitial(this.symbol, this.timeframe);
             }
             this._merge(packet.bars);
@@ -334,9 +339,25 @@ const DataCache = {
         this._livePromise=work;return work;
     },
 
+    prefetchNewer({limit=BLOCK_BARS}={}) {
+        if(this.loading||!this.newerAvailable||!this.bars.length)return Promise.resolve(false);
+        if(this._newerPromise)return this._newerPromise;
+        const generation=this._reloadGeneration,cursor=this.bars.at(-1).open_time;
+        const work=this._fetchPage(this.symbol,this.timeframe,limit,null,false,cursor).then(packet=>{
+            if(generation!==this._reloadGeneration||cursor!==this.bars.at(-1)?.open_time)return false;
+            if(packet.after!==cursor)throw new Error('The chart server has not loaded forward navigation support. Restart the chart service and reload this date.');
+            if((packet.storage_epoch??'0:0')!==this._storageEpoch)throw new Error('Stored history changed. Reload this historical date to continue.');
+            this._merge(packet.bars);this.latestBar=this.bars.at(-1)||null;
+            this.newerAvailable=packet.next_after!==null;this.error=null;
+            this.emit('history');return packet.bars.length>0;
+        }).catch(error=>{if(generation===this._reloadGeneration){this.error=error.message;this.emit('error');}return false;})
+          .finally(()=>{if(this._newerPromise===work)this._newerPromise=null;});
+        this._newerPromise=work;return work;
+    },
+
     refreshStored({full=false}={}) {
         if(full)++this._fullRefreshVersion;
-        if (this.loading || !this.atLiveEdge) return Promise.resolve(false);
+        if (this.loading || this.historicalMode || !this.atLiveEdge) return Promise.resolve(false);
         if (this._refreshPromise) return this._refreshPromise;
         const generation = this._reloadGeneration;
         // Healthy live charts need only the edge. A full 1,000-row response can
