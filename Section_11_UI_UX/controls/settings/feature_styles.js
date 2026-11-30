@@ -15,6 +15,7 @@ export const FEATURE_STYLES = {
         ['liquidity_heatmap','Observed depth heatmap','#748298','profile'],
     ]},
     'Order Blocks': {connected:true,outputs:[
+        ...['1h','4h'].flatMap(tf=>['ob','breaker'].flatMap(kind=>['bull','bear'].map(side=>[`strict_${tf}_${side}_${kind}_zones`,`${tf.toUpperCase()} Strict ${side==='bull'?'bullish':'bearish'} ${kind==='ob'?'order blocks':'breakers'}`,side==='bull'?'#26a69a':'#ef5350','zone']))),
         ...['normal','strict'].flatMap(level=>['ob','breaker'].flatMap(kind=>['bull','bear'].map(side=>[`${level}_${side}_${kind}_zones`,`${level==='strict'?'Strict ':''}${side==='bull'?'Bullish':'Bearish'} ${kind==='ob'?'order blocks':'breakers'}`,side==='bull'?'#26a69a':'#ef5350','zone']))),
     ]},
     'Market Structure': {connected:true,outputs:[

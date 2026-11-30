@@ -16,13 +16,13 @@ export class ProjectionCache {
     get(data,styles){
         const rows=(data.bars||[]).filter(bar=>!bar.provisional);
         const keys=rows.map(key),settings=JSON.stringify(styles);
-        const refs=[data.srSnapshot,...Object.entries(data.fvgFrames||{}).flat(),...Object.entries(data.srFrames||{}).flat()];
+        const refs=[data.srSnapshot,...Object.entries(data.fvgFrames||{}).flat(),...Object.entries(data.srFrames||{}).flat(),...Object.entries(data.obFrames||{}).flat()];
         const scope=`${data.symbol}:${data.timeframe}`,edge=data.bars?.at(-1)?.time;
         const valid=this.keys&&this.scope===scope&&this.edge===edge&&this.settings===settings&&equal(this.frameRefs,refs)&&
             keys.length===this.keys.length&&keys.every((row,i)=>equal(row,this.keys[i]));
         if(valid)this.hits++;
         else{
-            this.items=this.project(data.bars||[],styles,{...data.fvgFrames,sr:data.srSnapshot,institutional:data.srFrames},data.timeframe);
+            this.items=this.project(data.bars||[],styles,{...data.fvgFrames,sr:data.srSnapshot,institutional:data.srFrames,orderBlocks:data.obFrames},data.timeframe);
             this.ends=this.items.map(item=>item.end);
             this.keys=keys;this.settings=settings;this.scope=scope;this.edge=edge;this.frameRefs=refs;this.builds++;
         }

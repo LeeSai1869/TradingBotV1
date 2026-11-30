@@ -95,6 +95,10 @@ def handle_get(path, raw_qs, server):
             return 400, {"error": "limit/before must be integers; per-side costs must be 0–100 bps"}
         if not symbol or not interval or not 1 <= limit <= 1000:
             return 400, {"error": "symbol, interval and limit between 1 and 1000 required"}
+        ob_frames=qs.get('ob_frames',[''])[0].split(',') if qs.get('ob_frames',[''])[0] else []
+        if any(tf not in ('1h','4h') for tf in ob_frames) or len(ob_frames)>2:return 400,{'error':'Unsupported order-block source frames'}
+        if ob_frames and interval not in data_policy.INTERVALS:return 400,{'error':'Unsupported target timeframe'}
+        ob_frames=[tf for tf in dict.fromkeys(ob_frames) if data_policy.INTERVALS.index(tf)>=data_policy.INTERVALS.index(interval)]
         frames=qs.get('fvg_frames',[''])[0].split(',') if qs.get('fvg_frames',[''])[0] else []
         if any(tf not in ('4h','1d','1w') for tf in frames) or len(frames)>3:return 400,{'error':'Unsupported FVG source frames'}
         if frames:
@@ -114,6 +118,13 @@ def handle_get(path, raw_qs, server):
                       "storage_epoch": f"{epochs.get(f'symbol:{symbol}', 0)}:{epochs.get(f'interval:{interval}', 0)}",
                       **(db.read_state_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference))}
             active = data_policy.enabled(symbol, interval)
+            if ob_frames:
+                end=packet['bars'][-1]['client']['close_time']+1 if packet['bars'] else None
+                packet['ob_frames']={}
+                for tf in ob_frames:
+                    try:packet['ob_frames'][tf]=db.read_ob_frame(symbol,tf,before=end)
+                    except (sqlite3.Error,OSError,ValueError,KeyError,TypeError):packet['ob_frames'][tf]={'status':'stored order-block source unavailable','bars':[],'snapshot':None}
+
             if before is None and after is None:
                 packet['feature_progress']=db.read_feature_progress(symbol,interval,packet['bars'][-1]['open_time'] if packet['bars'] else None,history_pending=packet.get('history_pending',False))
                 packet['feature_progress']['active']=active
