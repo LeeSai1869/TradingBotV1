@@ -116,3 +116,14 @@ outcome satisfies this IF group; it does not bypass other AND conditions or
 change next-open execution. Existing conditional rules retain their conditions.
 Switching outcomes back to conditions during the same edit restores that outcome's
 previous condition draft. Saving a direct outcome retains the direct result.
+
+## Take-profit-only SELL
+
+Selecting Take profit defaults to Profit target only — no indicator needed.
+Enter the net percentage; there is no mandatory indicator or IF group. The
+configuration stores the existing price.close available predicate, so target
+execution semantics do not change. Profit target + indicator conditions remains
+available for conditional targets and restores the retained condition editor.
+Existing saved conditional take-profit rules keep their configured predicates.
+Target-only mode is inferred on reload/import from the unconditional predicate.
+Additional hard-stop settings remain independent and are not altered here.

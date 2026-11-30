@@ -112,6 +112,24 @@ def main():
                     direct=json.load(gzip.open(latest,'rt'))
                     assert direct['signals'][0]['candle_open_time']==data['candles'][0]['open_time']
                     assert direct['config']['branches'][0]['when']['all'][0]['then']=={'result':True}
+                    sell=page.locator('#branches-editor .branch').nth(1)
+                    sell.get_by_label('Sell action',exact=True).select_option('TAKE_PROFIT')
+                    expect(sell.get_by_label('Take profit activation',exact=True)).to_have_value('position')
+                    expect(sell.locator('.predicate')).to_have_count(0)
+                    expect(sell.locator('.rule-preview')).to_contain_text('No indicator condition is required')
+                    sell.get_by_label('Take profit activation',exact=True).select_option('conditions')
+                    expect(sell.locator('.predicate')).to_have_count(1)
+                    sell.get_by_label('Take profit activation',exact=True).select_option('position')
+                    page.locator('#save-config').click();expect(page.locator('#run-status')).to_contain_text('Strategy saved')
+                    page.reload();expect(page.locator('#run-strategy')).to_be_enabled()
+                    sell=page.locator('#branches-editor .branch').nth(1)
+                    expect(sell.get_by_label('Take profit activation',exact=True)).to_have_value('position')
+                    expect(sell.locator('.predicate')).to_have_count(0)
+                    page.locator('#run-strategy').click();expect(page.locator('#run-status')).to_contain_text('Complete',timeout=20000)
+                    latest=max((root/'workspace/runs').glob('*/strategy_analysis.json.gz'),key=lambda p:p.stat().st_mtime)
+                    take_profit=json.load(gzip.open(latest,'rt'))
+                    assert take_profit['config']['branches'][1]['when']==dict(field='price.close',op='available')
+                    assert take_profit['config']['branches'][1]['action']=='TAKE_PROFIT'
                     page.screenshot(path='/tmp/strategy-trigger-activate-report.png',full_page=True)
                     page.set_viewport_size(dict(width=390,height=844));page.wait_for_function('document.body.scrollWidth<=innerWidth')
                     # Legacy all-unknown reports must not imply a zero-return backtest.

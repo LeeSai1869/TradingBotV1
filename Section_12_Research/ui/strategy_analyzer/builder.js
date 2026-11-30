@@ -55,7 +55,7 @@
     return (expr.stage||'activate')===stage?expr:null;
   }
   function configuredExpression(expr){return !!(expr && (typeof expr.result==='boolean' || expr.field || (expr.if&&[expr.if,expr.then,expr.else].some(configuredExpression)) || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
-  function positionTrail(branch){return branch.side==='SELL'&&branch.action==='TRAILING_SELL'&&(branch.condition_mode==='position'||(!branch.condition_mode&&(!configuredExpression(branch.when)||(branch.when?.field==='price.close'&&branch.when?.op==='available'&&!branch.when?.lag))));}
+  function positionExit(branch){return branch.side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(branch.action)&&(branch.condition_mode==='position'||(!branch.condition_mode&&(!configuredExpression(branch.when)||(branch.when?.field==='price.close'&&branch.when?.op==='available'&&!branch.when?.lag))));}
   document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.field-dropdown[open]'))if(!menu.contains(e.target))menu.open=false;});
   function hardStopSetting(){return $('hard-stop-mode').value==='source'?{}:{hard_stop_pct:$('hard-stop-mode').value==='off'?null:Number($('hard-stop-pct').value)};}
   function showHardStop(){
@@ -65,7 +65,7 @@
   function configuration() {
     const config = {version: 'btc-hour-strategy-analyzer-v1', id: $('strategy-name').value.trim(),
       execution: {fee_bps_per_side: Number($('fee').value), slippage_bps_per_side: Number($('slippage').value), initial_capital: Number($('capital').value),intrabar_path:$('intrabar-path').value,...hardStopSetting()},
-      branches: model.branches.filter(b => b.enabled !== false).map(branch => {const {id, side, when,action,trail,target_profit_pct}=branch;return ({id, side,...(!(side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(action))?{execution_timing:'next_open'}:{}),...(branch.activation_timing&&!positionTrail(branch)?{activation_timing:branch.activation_timing}:{}), when: positionTrail(branch)?{field:'price.close',op:'available'}:copy(when),...(side==='SELL'&&action?{action,...(trail?{trail:copy(trail)}:{}),...(target_profit_pct!==undefined?{target_profit_pct}:{})}:{})});})};
+      branches: model.branches.filter(b => b.enabled !== false).map(branch => {const {id, side, when,action,trail,target_profit_pct}=branch;return ({id, side,...(!(side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(action))?{execution_timing:'next_open'}:{}),...(branch.activation_timing&&!positionExit(branch)?{activation_timing:branch.activation_timing}:{}), when: positionExit(branch)?{field:'price.close',op:'available'}:copy(when),...(side==='SELL'&&action?{action,...(trail?{trail:copy(trail)}:{}),...(target_profit_pct!==undefined?{target_profit_pct}:{})}:{})});})};
     if (!config.id) throw Error('Give your strategy a name.');
     if (!config.branches.some(b => b.side === 'BUY') || !config.branches.some(b => b.side === 'SELL')) throw Error('Enable at least one BUY and one SELL branch.');
     function validateRule(expr, side) {
@@ -239,13 +239,18 @@
       const side = node('select', undefined, label('Signal', heading)); node('option', 'BUY', side); node('option', 'SELL', side); side.value = branch.side;
       side.onchange = () => { branch.side = side.value;if(branch.side==='BUY'){delete branch.action;delete branch.trail;delete branch.target_profit_pct;}renderBranches(); remember(); };
       if(branch.side==='SELL'){
-        const action=node('select',undefined,label('Sell action',heading));node('option','SELL at next open',action,{value:'MARKET_SELL'});node('option','Trailing SELL',action,{value:'TRAILING_SELL'});node('option','Take profit',action,{value:'TAKE_PROFIT'});action.value=branch.action||'MARKET_SELL';
-        action.onchange=()=>{branch.action=action.value;if(branch.action==='TRAILING_SELL')branch.trail=branch.trail||{distance_pct:.5,activation_profit_pct:1};else delete branch.trail;if(branch.action==='TAKE_PROFIT')branch.target_profit_pct=branch.target_profit_pct??1;else delete branch.target_profit_pct;renderBranches();remember();};
-        if(branch.action==='TAKE_PROFIT'){const value=node('input',undefined,label('Take profit at net (%)',heading),{type:'number',min:.001,step:.1});value.value=branch.target_profit_pct??1;value.onchange=()=>{branch.target_profit_pct=Number(value.value);remember();};}
+        const action=node('select',undefined,label('Sell action',heading),{'aria-label':'Sell action'});node('option','SELL at next open',action,{value:'MARKET_SELL'});node('option','Trailing SELL',action,{value:'TRAILING_SELL'});node('option','Take profit',action,{value:'TAKE_PROFIT'});action.value=branch.action||'MARKET_SELL';
+        action.onchange=()=>{branch.action=action.value;if(branch.action==='TRAILING_SELL')branch.trail=branch.trail||{distance_pct:.5,activation_profit_pct:1};else delete branch.trail;if(branch.action==='TAKE_PROFIT'){branch.target_profit_pct=branch.target_profit_pct??1;branch.condition_mode='position';}else delete branch.target_profit_pct;renderBranches();remember();};
+        if(branch.action==='TAKE_PROFIT'){
+          const value=node('input',undefined,label('Take profit at net (%)',heading),{type:'number',min:.001,step:.1});value.value=branch.target_profit_pct??1;value.onchange=()=>{branch.target_profit_pct=Number(value.value);remember();};
+          const activation=node('select',undefined,label('Take profit activation',heading),{'aria-label':'Take profit activation'});
+          node('option','Profit target only · no indicator needed',activation,{value:'position'});node('option','Profit target + indicator conditions',activation,{value:'conditions'});
+          activation.value=positionExit(branch)?'position':'conditions';activation.onchange=()=>{branch.condition_mode=activation.value;renderBranches();remember();};
+        }
         if(branch.action==='TRAILING_SELL'){
           const activation=node('select',undefined,label('Trailing activation',heading),{'aria-label':'Trailing activation'});
           node('option','Profit threshold only · no indicator needed',activation,{value:'position'});node('option','Profit threshold + indicator conditions',activation,{value:'conditions'});
-          activation.value=positionTrail(branch)?'position':'conditions';activation.onchange=()=>{branch.condition_mode=activation.value;renderBranches();remember();};
+          activation.value=positionExit(branch)?'position':'conditions';activation.onchange=()=>{branch.condition_mode=activation.value;renderBranches();remember();};
           branch.trail=branch.trail||{distance_pct:.5,activation_profit_pct:1};
           for(const [key,title,min]of[['activation_profit_pct','Activate at net profit (%)',0],['distance_pct','Trail below highest since entry (%)',.001]]){const value=node('input',undefined,label(title,heading),{type:'number',min,step:.1});value.value=branch.trail[key];value.onchange=()=>{branch.trail[key]=Number(value.value);remember();};}
         }
@@ -253,7 +258,7 @@
       button('Move up', heading, () => { if (index) { [model.branches[index-1], model.branches[index]] = [branch, model.branches[index-1]]; renderBranches(); remember(); } }).disabled = !index;
       button('Duplicate', heading, () => { const b = copy(branch); b.id += '_copy_' + Date.now().toString(36); model.branches.splice(index+1, 0, b); renderBranches(); remember(); });
       button('Delete branch', heading, () => { model.branches.splice(index, 1); renderBranches(); remember(); });
-      if(!positionTrail(branch)&&stageExpression(branch.when,'trigger')){
+      if(!positionExit(branch)&&stageExpression(branch.when,'trigger')){
         const timing=node('select',undefined,label('Activation mode',heading),{'aria-label':'Activation timing'});for(const [value,title]of [['same_only','Instant · same trigger candle only'],['same_or_later','Allow delayed · same or any later candle'],['later','Delayed only · exclude trigger candle']])node('option',title,timing,{value});timing.value=branch.activation_timing||'same_or_later';timing.onchange=()=>{branch.activation_timing=timing.value;renderBranches();remember();};
         node('p',branch.activation_timing==='same_only'?'IF Trigger and Activate both match at this candle close, THEN accept the signal. Otherwise discard this setup; do not activate it later.':'IF Trigger matches, remember setup. THEN check Activate at each eligible close. Candle offsets are relative to the candle being evaluated, not frozen at the trigger.',box,{class:'muted compact'});
       }
@@ -262,8 +267,8 @@
       node('option',standing?'Standing exit · may fill within a candle':'Open of the next candle after activation closes',execution,{value:standing?'standing':'next_open'});
       execution.value=standing?'standing':'next_open';execution.onchange=()=>{branch.execution_timing=execution.value;remember();};
       node('p',standing?'This exit uses a standing price order. Its fill may occur within a candle; the next-open setting applies to regular BUY/SELL signals.':'Activation is checked at a completed candle close. The simulated '+branch.side+' fills at the following candle’s opening price, with configured slippage.',box,{class:'muted compact'});
-      const preview = node('p', undefined, box, {class: 'rule-preview'}); const refresh = () => {const trigger=stageExpression(branch.when,'trigger'),activation=stageExpression(branch.when,'activate');preview.textContent = positionTrail(branch)?'While a position is open, arm the trailing exit at the profit threshold above. No indicator condition is required.':trigger?'Trigger: '+expressionText(trigger)+(branch.activation_timing==='same_only'?' → same candle only → Activate: ':' → remember setup → Activate: ')+(activation?expressionText(activation):'add an Activate condition'):expressionText(branch.when); }; refresh();
-      if(positionTrail(branch))return;
+      const preview = node('p', undefined, box, {class: 'rule-preview'}); const refresh = () => {const trigger=stageExpression(branch.when,'trigger'),activation=stageExpression(branch.when,'activate');preview.textContent = positionExit(branch)?(branch.action==='TAKE_PROFIT'?'While a position is open, exit at the net profit target above. No indicator condition is required.':'While a position is open, arm the trailing exit at the profit threshold above. No indicator condition is required.'):trigger?'Trigger: '+expressionText(trigger)+(branch.activation_timing==='same_only'?' → same candle only → Activate: ':' → remember setup → Activate: ')+(activation?expressionText(activation):'add an Activate condition'):expressionText(branch.when); }; refresh();
+      if(positionExit(branch))return;
       const details=node('details',undefined,box);node('summary','Edit conditions',details);details.open=branch.expanded??index===0;details.ontoggle=()=>{branch.expanded=details.open;remember();};renderExpression(branch.when, details, value => { branch.when = value; }, null, refresh);
     });
   }
