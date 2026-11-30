@@ -17,6 +17,7 @@ const DataCache = {
     fvgFrames: {},
     srSnapshot:null,
     srFrames:{},
+    obFrames:{},
     liveStatus: "loading",
     activeBars: [],
     latestBar: null,
@@ -127,6 +128,9 @@ const DataCache = {
             if(['bull_fvg_zones','bear_fvg_zones',`bull_fvg_${timeframe}_zones`,`bear_fvg_${timeframe}_zones`].some(k=>window.Composer?.config.featureStyles?.[k]?.visible))qs.set('fvg_current','1');
             qs.set('fvg_versions',JSON.stringify(Object.fromEntries(Object.entries(this.fvgFrames).map(([tf,frame])=>[tf,frame.version]))));
         }
+        const targetMatch=/^(\d+)([mhdwM])$/.exec(timeframe),targetDuration=targetMatch?Number(targetMatch[1])*({m:60000,h:3600000,d:86400000,w:604800000,M:2678400000}[targetMatch[2]]):Infinity;
+        const obFrames=['1h','4h'].filter(tf=>({'1h':3600000,'4h':14400000}[tf]>=targetDuration)&&['bull','bear'].some(side=>['ob','breaker'].some(kind=>window.Composer?.config.featureStyles?.[`strict_${tf}_${side}_${kind}_zones`]?.visible)));
+        if(obFrames.length)qs.set('ob_frames',obFrames.join(','));
         const costs=window.Composer?.config.featureStyles?.opportunity_buy_1;
         if(costs){qs.set('fee_bps',String(costs.feeBps??4));qs.set('slippage_bps',String(costs.slippageBps??2));}
         if(before===null&&after===null&&['liquidity_bids','liquidity_asks','liquidity_heatmap'].some(k=>window.Composer?.config.featureStyles?.[k]?.visible))qs.set('liquidity','1');
@@ -157,6 +161,16 @@ const DataCache = {
                 throw error;
             } finally { clearTimeout(timer);this._requests.delete(controller); }
         }
+    },
+
+    _applyOB(packet){
+        let changed=false;
+        for(const [tf,frame] of Object.entries(packet.ob_frames||{})){
+            const old=this.obFrames[tf];
+            if(old&&Number.isFinite(old.end)&&Number.isFinite(frame.end)&&frame.end<old.end)continue;
+            if(JSON.stringify(old)!==JSON.stringify(frame)){this.obFrames[tf]=frame;changed=true;}
+        }
+        return changed;
     },
 
     _applyFVG(packet){
@@ -215,7 +229,7 @@ const DataCache = {
             _fullRefreshVersion: 0, _appliedFullRefreshVersion: 0,
             historyPending: false, liveBars: [],
             liveQuote: keepQuote ? this.liveQuote : null, _quoteAsOf: keepQuote ? this._quoteAsOf : null,
-            volumeProfile:null, liquidity:null, featureProgress:null, fvgFrames:{}, srSnapshot:null, srFrames:{},
+            volumeProfile:null, liquidity:null, featureProgress:null, fvgFrames:{}, srSnapshot:null, srFrames:{}, obFrames:{},
             liveStatus: keepQuote ? this.liveStatus : (this.liveEnabled ? "loading" : "disabled") });
         this.emit("loading");
         let prices = null;
@@ -239,7 +253,7 @@ const DataCache = {
             this.featureProgress=packet.feature_progress??null;
             this.srSnapshot=packet.sr_snapshot??null;
             this.srFrames=packet.sr_frames??{};
-            this._applyFVG(packet);
+            this._applyFVG(packet);this._applyOB(packet);
             this.volumeProfile=packet.volume_profile??null;
             this.liquidity=packet.liquidity??null;
             this.historyPending=!!packet.history_pending;
@@ -285,7 +299,7 @@ const DataCache = {
                 if(this.historicalMode||this.alertReference!=null)throw new Error('Stored history changed. Reload this historical date to continue.');
                 return this.loadInitial(this.symbol, this.timeframe);
             }
-            this._merge(packet.bars);
+            this._applyOB(packet);this._merge(packet.bars);
             this.nextBefore = packet.next_before;
             this.error = null;
             // Readiness is an event: navigation re-evaluates even if the
@@ -347,7 +361,7 @@ const DataCache = {
             if(generation!==this._reloadGeneration||cursor!==this.bars.at(-1)?.open_time)return false;
             if(packet.after!==cursor)throw new Error('The chart server has not loaded forward navigation support. Restart the chart service and reload this date.');
             if((packet.storage_epoch??'0:0')!==this._storageEpoch)throw new Error('Stored history changed. Reload this historical date to continue.');
-            this._merge(packet.bars);this.latestBar=this.bars.at(-1)||null;
+            this._applyOB(packet);this._merge(packet.bars);this.latestBar=this.bars.at(-1)||null;
             this.newerAvailable=packet.next_after!==null;this.error=null;
             this.emit('history');return packet.bars.length>0;
         }).catch(error=>{if(generation===this._reloadGeneration){this.error=error.message;this.emit('error');}return false;})
@@ -386,6 +400,7 @@ const DataCache = {
             const srChanged=JSON.stringify([this.srSnapshot,this.srFrames])!==JSON.stringify([packet.sr_snapshot??null,packet.sr_frames??{}]);
             if(srChanged){this.srSnapshot=packet.sr_snapshot??null;this.srFrames=packet.sr_frames??{};}
             const fvgChanged=this._applyFVG(packet);
+            const obChanged=this._applyOB(packet);
             const liquidityChanged=JSON.stringify(this.liquidity)!==JSON.stringify(packet.liquidity??null);
             this.liquidity=packet.liquidity??null;
             const profileChanged=JSON.stringify(this.volumeProfile)!==JSON.stringify(packet.volume_profile??null);
@@ -396,7 +411,7 @@ const DataCache = {
             const signature = JSON.stringify(packet.bars);
             const changedRows=packet.bars.filter(bar=>JSON.stringify(existing.get(bar.open_time))!==JSON.stringify(bar));
             const barsChanged=changedRows.length>0;
-            const changed = barsChanged || historyChanged || profileChanged || fvgChanged || progressChanged || srChanged;
+            const changed = barsChanged || historyChanged || profileChanged || fvgChanged || obChanged || progressChanged || srChanged;
             if (changed) {
                 this._latestSignature = signature;
                 if(barsChanged)this._merge(changedRows);

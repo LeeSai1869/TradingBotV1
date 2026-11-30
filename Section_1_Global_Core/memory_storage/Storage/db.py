@@ -671,3 +671,32 @@ def read_sr_snapshot(symbol, interval):
             finally:candles.close()
         return dict(through=row[0]//1000,valid_until=valid_until,current=current,zones=scored,ob_zones=ob_zones,status='feature repair pending' if sr_pending else 'ready')
     finally:conn.close()
+
+
+def read_ob_frame(symbol,interval,*,before=None):
+    """Bounded, read-only source lifecycle events for strict 1h/4h chart overlays."""
+    import time
+    if interval not in ('1h','4h'):raise ValueError('Order-block source must be 1h or 4h')
+    end=min(int(time.time()*1000),before) if before is not None else int(time.time()*1000)
+    if not klines_store.DB_PATH.exists():return dict(bars=[],snapshot=None,status='no stored source candles',end=end)
+    raw=_read_connection(klines_store.DB_PATH)
+    try:rows=klines_store.read_page(raw,symbol,interval,1000,before=end)
+    finally:raw.close()
+    rows=[r for r in rows if r[8]<end]
+    values=[]
+    if features_store.DB_PATH.exists() and rows:
+        conn=_read_connection(features_store.DB_PATH)
+        try:
+            if 'ob_zone_events' in {r[1] for r in conn.execute('PRAGMA table_xinfo(features)')}:
+                values=features_store.read_replay_inputs(conn,symbol,interval,rows[0][2],rows[-1][2]+1,['ob_zone_events'])
+                features_store.mask_replays(conn,symbol,interval,values)
+        finally:conn.close()
+    by_time={r['open_time']:r for r in values}
+    snapshot=read_sr_snapshot(symbol,interval) if rows else None
+    if snapshot and not rows[0][2]<=snapshot['through']*1000<=rows[-1][2]:snapshot=None
+    if snapshot:snapshot={k:snapshot[k] for k in ('through','valid_until','ob_zones')}
+    ready=bool(rows and by_time.get(rows[-1][2],{}).get('ob_zone_events') is not None)
+    source_step={'1h':3600000,'4h':14400000}[interval]
+    status='stored source history behind chart' if ready and end-(rows[-1][8]+1)>source_step else 'ready' if ready else 'waiting for stored source features' if rows else 'no stored closed source candles'
+    return dict(end=end,status=status,snapshot=snapshot,
+                bars=[dict(time=r[2]//1000,open_time=r[2],client=dict(zip(_KLINE_COLUMNS,r)),features=by_time.get(r[2],{})) for r in rows])

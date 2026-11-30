@@ -18,7 +18,8 @@ test('checkpoint seeds pre-window blocks and masked repairs never extend them',(
  assert.equal(masked[0].truncated,true);assert.equal(masked[0].end,300);
 });
 test('normal, strict and breaker visibility are independent; no invented legacy lifetimes',()=>{
- assert.equal(FEATURE_STYLES['Order Blocks'].outputs.length,8);
+ assert.equal(FEATURE_STYLES['Order Blocks'].outputs.length,16);
+ assert.equal(FEATURE_STYLES['Order Blocks'].outputs.filter(([key])=>/^strict_(1h|4h)_/.test(key)).length,8);
  const styles=normalizeStyles({[key]:{visible:true,style:3,scores:false}});
  assert.equal(styles[key].style,3);assert.equal(styles[key].scores,false);
  assert.equal(styles.strict_bull_ob_zones.visible,false);

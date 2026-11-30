@@ -1,3 +1,4 @@
+import {enabledOBFrames} from '../overlays/zones/htf_ob.js';
 import { requireSignIn } from "./login.js";
 import { logicalShift, readableRange } from "./window_state.js";
 import * as symbolControl from "../controls/symbol/index.js";
@@ -49,7 +50,7 @@ async function loadAll() {
         const historyNotice=DataCache.historyPending ? ' | Earlier history pending' : behind ? ` | Historical data through ${new Date(client.close_time).toLocaleString()} — not current price` : '';
         const progress=DataCache.featureProgress;
         const stamp=t=>t==null?'not started':new Date(t).toLocaleString();
-        const zonesPending=zoneReadiness(progress,DataCache.fvgFrames,Composer.config.featureStyles||{},DataCache.timeframe,DataCache.srFrames);
+        const zonesPending=zoneReadiness(progress,DataCache.fvgFrames,Composer.config.featureStyles||{},DataCache.timeframe,DataCache.srFrames,DataCache.obFrames);
         const zoneNotice=zonesPending?` | ${zonesPending}`:'';
         const featureNotice=progress?progress.repair?` | Feature repair${progress.active===false?' paused':''}: ${progress.repair.columns} columns through ${stamp(progress.repair.through)}; target ${stamp(progress.repair.target)}`:
             progress.active===false?` | Features paused at ${stamp(progress.through)}`:progress.status==='features current'?' | Features current':` | Features through ${stamp(progress.through)} (${progress.status})`:'';
@@ -180,8 +181,10 @@ async function loadAll() {
         const needSR=!DataCache.srSnapshot&&Object.entries(outputs).some(([key,value])=>(['support_zones','resistance_zones','inst_support_zones','inst_resistance_zones'].includes(key)||/_(ob|breaker)_zones$/.test(key))&&value?.visible);
         const needLiquidity=!DataCache.liquidity&&['liquidity_bids','liquidity_asks','liquidity_heatmap'].some(k=>outputs[k]?.visible);
         const needInstitutional=Object.entries(outputs).some(([k,v])=>['inst_support_zones','inst_resistance_zones'].includes(k)&&v.visible&&v.higher!==false);
-        if(needProfile||needCurrent||needHigher||needSR||needLiquidity||needInstitutional||Object.entries(outputs).some(([key,v])=>key.startsWith('opportunity_')&&v.visible)){
+        const needOB=enabledOBFrames(outputs,DataCache.timeframe).some(tf=>!DataCache.obFrames[tf]);
+        if(needProfile||needCurrent||needHigher||needSR||needLiquidity||needInstitutional||needOB||Object.entries(outputs).some(([key,v])=>key.startsWith('opportunity_')&&v.visible)){
             const full=Object.entries(outputs).some(([key,v])=>key.startsWith('opportunity_')&&v.visible);
+            if(needOB&&DataCache.historicalMode){const version=DataCache._reloadGeneration;const end=DataCache.bars.at(-1)?.client?.close_time;void DataCache._fetchPage(DataCache.symbol,DataCache.timeframe,1,end==null?null:end+1,false).then(packet=>{if(version===DataCache._reloadGeneration&&DataCache._applyOB(packet))DataCache.emit('history');}).catch(error=>{status().textContent=error.message;});return;}
             void DataCache.refreshStored({full}).catch(error=>{status().textContent=error.message;});
         }
     });
