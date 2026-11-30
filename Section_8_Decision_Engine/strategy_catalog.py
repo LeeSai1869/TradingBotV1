@@ -21,6 +21,9 @@ def field_catalog(source):
         fields.append(dict(id=name, kind=kind, options=options[:30], sample_present=len(good), sample_total=len(values), **extra))
 
     names = sorted(set(source.get('exported_feature_columns', [])) | {key for row in rows for key in row.get('features', {})})
+    # Hide the withdrawn draft fields if an earlier install created columns.
+    from Section_4_Features.features.wick_measurements import RETIRED_FIELDS
+    names=[name for name in names if name not in RETIRED_FIELDS]
     for name in names:
         add('feature.' + name, [r['features'].get(name) for r in sample if r.get('feature_valid') and not r['features'].get('measurement_gap')], group='Stored features')
     for name in ('open', 'high', 'low', 'close', 'volume'):
