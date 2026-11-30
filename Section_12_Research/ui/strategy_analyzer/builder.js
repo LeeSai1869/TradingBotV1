@@ -158,11 +158,12 @@
       const group=node('div',undefined,parent,{class:'logic-group'});
       if(!fixedRole){const role=node('select',undefined,label('IF group role',group),{'aria-label':'IF group role'});for(const v of ['activate','trigger'])node('option',v==='activate'?'Activate':'Trigger',role,{value:v});role.value=expr.stage||'activate';role.onchange=()=>{expr.stage=role.value;redraw();};}
       node('p','IF selects THEN when true, ELSE when false. Missing IF data stays unknown. All parts use this group’s role and evaluation candle.',group,{class:'muted compact'});
+      if(expr.then?.result===true&&expr.else?.result===true)node('p','Both THEN and ELSE permit activation. A false IF condition can still produce a signal. Choose ELSE → Do nothing if the IF must filter entries/exits.',group,{class:'notice','role':'alert'});
       for(const key of ['if','then','else']){
         const section=node('div',undefined,group);node('h4',key.toUpperCase(),section);
         if(key!=='if'){
           const outcome=node('select',undefined,label(key.toUpperCase()+' outcome',section),{'aria-label':key.toUpperCase()+' outcome'});
-          for(const [value,title]of [['conditions','Check further conditions'],['pass',(fixedRole||expr.stage||'activate')==='trigger'?'Trigger met · no further conditions':'Activate · no further conditions'],['fail','Do nothing']])node('option',title,outcome,{value});
+          for(const [value,title]of [['conditions','Check further conditions'],['pass',(fixedRole||expr.stage||'activate')==='trigger'?`Trigger met when IF is ${key==='then'?'true':'false'}`:`Activate when IF is ${key==='then'?'true':'false'} · no further conditions`],['fail','Do nothing']])node('option',title,outcome,{value});
           const canExit=(fixedRole||expr.stage||'activate')==='activate'&&!!parent.closest('.branch.sell');
           if(canExit){node('option','Take profit',outcome,{value:'take_profit'});node('option','Trailing SELL',outcome,{value:'trailing'});}
           outcome.value=expr[key].exit_action?(expr[key].exit_action==='TAKE_PROFIT'?'take_profit':'trailing'):typeof expr[key].result==='boolean'?(expr[key].result?'pass':'fail'):'conditions';
@@ -188,7 +189,7 @@
       if (key !== 'not') {
         button('+ Condition', heading, () => { expr[key].push(defaultLeaf()); redraw(); });
         button('+ AND group', heading, () => { expr[key].push({all: [defaultLeaf()]}); redraw(); });
-        button('+ IF / THEN / ELSE',heading,()=>{expr[key].push({if:defaultLeaf(),then:defaultLeaf(),else:defaultLeaf(),stage:fixedRole||'activate'});redraw();});
+        button('+ IF / THEN / ELSE',heading,()=>{expr[key].push({if:defaultLeaf(),then:defaultLeaf(),else:{result:false},stage:fixedRole||'activate'});redraw();});
         button('+ OR group', heading, () => { expr[key].push({any: [defaultLeaf()]}); redraw(); });
       }
       if (remove) button('Remove group', heading, () => { remove(); redraw(); });
