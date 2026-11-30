@@ -1,7 +1,7 @@
 /* Shared, self-contained report renderer. Filters never alter the replay. */
 (() => {
   'use strict';
-  const aliases = {rsi:'RSI',adx:'ADX',atr:'ATR',ema50:'EMA 50',ema200:'EMA 200',di_plus:'DI+',di_minus:'DI−',prev_di_plus:'Previous DI+',prev_di_minus:'Previous DI−',di_spread:'DI spread (absolute)',abs_spread:'Absolute DI spread',signed_spread:'Signed DI spread',dominant:'DI dominance',dominance:'Normalized DI dominance',di_minus_peak:'DI− peak confirmed',di_plus_peak:'DI+ peak confirmed',spread_peak:'Spread peak confirmed',di_only_buy_turn:'Dominant DI− turn',di_only_sell_turn:'Dominant DI+ turn'};
+  const aliases = {upper_wick_ratio:'Upper wick / candle range',lower_wick_ratio:'Lower wick / candle range',upper_wick_body_ratio:'Upper wick / body',lower_wick_body_ratio:'Lower wick / body',wick_ratio:'Upper wick / candle range (legacy)',rsi:'RSI',adx:'ADX',atr:'ATR',ema50:'EMA 50',ema200:'EMA 200',di_plus:'DI+',di_minus:'DI−',prev_di_plus:'Previous DI+',prev_di_minus:'Previous DI−',di_spread:'DI spread (absolute · stored)',abs_spread:'DI spread (absolute · from DI+/DI−)',signed_spread:'Signed DI spread',dominant:'DI dominance',dominance:'Normalized DI dominance',di_minus_peak:'DI− peak confirmed',di_plus_peak:'DI+ peak confirmed',spread_peak:'Spread peak confirmed',di_only_buy_turn:'Dominant DI− turn',di_only_sell_turn:'Dominant DI+ turn'};
   const friendly = value => aliases[value] || String(value).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
   function fieldLabel(field) {
     const [raw, lag] = field.split('@lag'), parts = raw.split('.');

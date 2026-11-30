@@ -27,4 +27,6 @@ def load():
     result.append({'name':'shared_measurements','inputs':('context',),
         'module':importlib.import_module('Section_4_Features.features.shared_measurements'),
         'output_fields':GROUPS['shared_measurements']})
+    from .wick_measurements import EXPORTS as WICK_FIELDS
+    result.append({'name':'wick_measurements','inputs':('context',),'module':importlib.import_module('Section_4_Features.features.wick_measurements'),'output_fields':tuple(WICK_FIELDS)})
     return result
