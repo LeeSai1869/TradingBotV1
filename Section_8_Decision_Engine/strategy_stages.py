@@ -47,6 +47,7 @@ def match(memory,branch,program,index,armed,missing,*,allow_arm=False):
 
 def explain(memory,node,index,path='Activate'):
     """Record each activation predicate without changing its grouped truth value."""
+    if 'result' in node:return [dict(path=path,condition=node,result='PASS' if node['result'] else 'FAIL',value=node['result'],other_value=None,missing_reason=None,other_missing_reason=None)]
     if 'if' in node:
         guard=memory.evaluate(node['if'],index,set());rows=explain(memory,node['if'],index,path+'/IF')
         if guard is not None:

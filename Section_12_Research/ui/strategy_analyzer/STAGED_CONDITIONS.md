@@ -104,3 +104,15 @@ THEN, IF false evaluates ELSE, and IF unknown yields unknown. The unselected
 outcome is not evaluated. This is a conditional predicate, not a separate order
 or a change to position state. Existing AND/OR/NOT logic and next-open execution
 are retained. Waiting inspection records the IF guard and selected outcome.
+
+## Direct THEN / ELSE outcomes
+
+Each THEN and ELSE offers Check further conditions, Activate (no further
+conditions), and Do nothing. In a Trigger-role group the direct passing choice
+is named Trigger met. Direct outcomes serialize as result: true/false and are
+visible in previews, trade rule text, and activation evidence. An unavailable IF
+still returns unknown and cannot choose the direct ELSE action. A passing
+outcome satisfies this IF group; it does not bypass other AND conditions or
+change next-open execution. Existing conditional rules retain their conditions.
+Switching outcomes back to conditions during the same edit restores that outcome's
+previous condition draft. Saving a direct outcome retains the direct result.

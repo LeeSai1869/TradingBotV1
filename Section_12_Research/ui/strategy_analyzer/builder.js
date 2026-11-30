@@ -7,6 +7,7 @@
   let reportFields = new Set();
   const draftKey = 'btc-hour-strategy-workspace-draft-v1';
   let previousDraft = null;
+  const conditionalDrafts=new WeakMap();
   const previousDraftKey=draftKey+'-previous';
   const blankStrategy = () => ({version:'btc-hour-strategy-analyzer-v1',id:'My strategy',execution:{hard_stop_pct:null},branches:[{id:'buy',side:'BUY',expanded:true,when:{all:[defaultLeaf()]}},{id:'sell',side:'SELL',expanded:true,when:{all:[defaultLeaf()]}}]});
   const fields = () => metadata?.fields || [];
@@ -53,7 +54,7 @@
     if(expr.not){const child=stageExpression(expr.not,stage);return child?{not:child}:null;}
     return (expr.stage||'activate')===stage?expr:null;
   }
-  function configuredExpression(expr){return !!(expr && (expr.field || (expr.if&&[expr.if,expr.then,expr.else].some(configuredExpression)) || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
+  function configuredExpression(expr){return !!(expr && (typeof expr.result==='boolean' || expr.field || (expr.if&&[expr.if,expr.then,expr.else].some(configuredExpression)) || (expr.all||expr.any||[]).some(configuredExpression) || (expr.not&&configuredExpression(expr.not))));}
   function positionTrail(branch){return branch.side==='SELL'&&branch.action==='TRAILING_SELL'&&(branch.condition_mode==='position'||(!branch.condition_mode&&(!configuredExpression(branch.when)||(branch.when?.field==='price.close'&&branch.when?.op==='available'&&!branch.when?.lag))));}
   document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.field-dropdown[open]'))if(!menu.contains(e.target))menu.open=false;});
   function hardStopSetting(){return $('hard-stop-mode').value==='source'?{}:{hard_stop_pct:$('hard-stop-mode').value==='off'?null:Number($('hard-stop-pct').value)};}
@@ -68,6 +69,7 @@
     if (!config.id) throw Error('Give your strategy a name.');
     if (!config.branches.some(b => b.side === 'BUY') || !config.branches.some(b => b.side === 'SELL')) throw Error('Enable at least one BUY and one SELL branch.');
     function validateRule(expr, side) {
+      if(typeof expr.result==='boolean')return;
       if(expr.if){for(const key of ['if','then','else'])validateRule(expr[key],side);return;}
       if (expr.all || expr.any) {
         const children=expr.all || expr.any;
@@ -139,6 +141,7 @@
   }
   function defaultLeaf() { return {field:'',op:'',value:''}; }
   function expressionText(expr) {
+    if(typeof expr.result==='boolean')return expr.result?'PASS (no further conditions)':'DO NOTHING';
     if(expr.if)return `IF ${expressionText(expr.if)} THEN ${expressionText(expr.then)} ELSE ${expressionText(expr.else)}`;
     if (expr.all || expr.any) return '(' + (expr.all || expr.any).map(expressionText).join(expr.all ? ' AND ' : ' OR ') + ')';
     if (expr.not) return 'NOT ' + expressionText(expr.not);
@@ -153,7 +156,17 @@
       const group=node('div',undefined,parent,{class:'logic-group'});
       if(!fixedRole){const role=node('select',undefined,label('IF group role',group),{'aria-label':'IF group role'});for(const v of ['activate','trigger'])node('option',v==='activate'?'Activate':'Trigger',role,{value:v});role.value=expr.stage||'activate';role.onchange=()=>{expr.stage=role.value;redraw();};}
       node('p','IF selects THEN when true, ELSE when false. Missing IF data stays unknown. All parts use this group’s role and evaluation candle.',group,{class:'muted compact'});
-      for(const key of ['if','then','else']){const section=node('div',undefined,group);node('h4',key.toUpperCase(),section);renderExpression(expr[key],section,value=>expr[key]=value,null,preview,fixedRole||expr.stage||'activate');}
+      for(const key of ['if','then','else']){
+        const section=node('div',undefined,group);node('h4',key.toUpperCase(),section);
+        if(key!=='if'){
+          const outcome=node('select',undefined,label(key.toUpperCase()+' outcome',section),{'aria-label':key.toUpperCase()+' outcome'});
+          for(const [value,title]of [['conditions','Check further conditions'],['pass',(fixedRole||expr.stage||'activate')==='trigger'?'Trigger met · no further conditions':'Activate · no further conditions'],['fail','Do nothing']])node('option',title,outcome,{value});
+          outcome.value=typeof expr[key].result==='boolean'?(expr[key].result?'pass':'fail'):'conditions';
+          outcome.onchange=()=>{const saved=conditionalDrafts.get(expr)||{};if(typeof expr[key].result!=='boolean')saved[key]=copy(expr[key]);conditionalDrafts.set(expr,saved);expr[key]=outcome.value==='conditions'?(saved[key]||defaultLeaf()):{result:outcome.value==='pass'};redraw();};
+        }
+        if(typeof expr[key].result==='boolean')node('p',expr[key].result?'This IF group passes without additional conditions. The branch’s other conditions and execution timing still apply.':'This IF group does not pass. No signal is produced by this outcome.',section,{class:'muted compact'});
+        else renderExpression(expr[key],section,value=>expr[key]=value,null,preview,fixedRole||expr.stage||'activate');
+      }
       if(remove)button('Remove IF group',group,()=>{remove();redraw();});return;
     }
     if (expr.all || expr.any || expr.not) {

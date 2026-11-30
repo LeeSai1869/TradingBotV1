@@ -97,6 +97,21 @@ def main():
                     page.locator('#run-strategy').click();expect(page.locator('#run-status')).to_contain_text('Complete',timeout=20000)
                     latest=max((root/'workspace/runs').glob('*/strategy_analysis.json.gz'),key=lambda p:p.stat().st_mtime)
                     conditional_report=json.load(gzip.open(latest,'rt'));assert conditional_report['signals'][0]['candle_open_time']==data['candles'][1]['open_time']
+                    page.get_by_label('THEN outcome',exact=True).select_option('pass')
+                    page.get_by_label('THEN outcome',exact=True).select_option('conditions')
+                    expect(page.get_by_label('Comparison candle (candles ago)',exact=True)).to_have_value('1')
+                    page.get_by_label('THEN outcome',exact=True).select_option('pass')
+                    page.get_by_label('ELSE outcome',exact=True).select_option('fail')
+                    expect(page.get_by_label('Comparison candle (candles ago)',exact=True)).to_have_count(0)
+                    page.locator('#save-config').click();expect(page.locator('#run-status')).to_contain_text('Strategy saved')
+                    page.reload();expect(page.locator('#run-strategy')).to_be_enabled()
+                    expect(page.get_by_label('THEN outcome',exact=True)).to_have_value('pass')
+                    expect(page.get_by_label('ELSE outcome',exact=True)).to_have_value('fail')
+                    page.locator('#run-strategy').click();expect(page.locator('#run-status')).to_contain_text('Complete',timeout=20000)
+                    latest=max((root/'workspace/runs').glob('*/strategy_analysis.json.gz'),key=lambda p:p.stat().st_mtime)
+                    direct=json.load(gzip.open(latest,'rt'))
+                    assert direct['signals'][0]['candle_open_time']==data['candles'][0]['open_time']
+                    assert direct['config']['branches'][0]['when']['all'][0]['then']=={'result':True}
                     page.screenshot(path='/tmp/strategy-trigger-activate-report.png',full_page=True)
                     page.set_viewport_size(dict(width=390,height=844));page.wait_for_function('document.body.scrollWidth<=innerWidth')
                     # Legacy all-unknown reports must not imply a zero-return backtest.
