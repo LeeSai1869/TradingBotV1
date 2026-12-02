@@ -28,3 +28,14 @@ New subscriptions and newly created alert rules start at their registration
 watermark. Loading historical signals is silent. Push events expire after five
 minutes. Keep the chart backend awake/online; a connected inbox alone does not
 prove background push is configured.
+
+## Historical chart reader regression
+
+The historical chart forward-page reader is named `read_state_page_after` and
+returns a packet. The alert reader remains `read_state_after(symbol, interval,
+after_ms, limit)` and returns a list of canonical bars. Defining both with the
+same Python name overwrote the alert contract and caused every closed rule to
+report `Evaluation error: TypeError`. Installing the corrected reader names and
+restarting the chart backend restores evaluation without deleting rules,
+subscriptions, device registrations or saved event cursors. The runner service
+and native desktop bundle do not need rebuilding for this fix.

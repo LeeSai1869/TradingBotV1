@@ -53,6 +53,8 @@ def inspect(path=None, owner=None, now=None):
                     'oldest_cursors':[{'symbol':json.loads(r['spec']).get('symbol'),
                         'interval':json.loads(r['spec']).get('interval'),'status':r['status'],'cursor':r['cursor']}
                         for r in sorted(enabled,key=lambda r:r['cursor'])[:8]]}
+                failed=sum(r['status'].startswith('Evaluation error:') for r in enabled)
+                if failed:result['issues'].append(f'{user}: {failed} enabled alert rules are failing evaluation; delivery cannot recover until the evaluator is fixed.')
                 if not enabled:result['issues'].append(f'{user}: no enabled alert rules.')
             if not prefs.get('mobile'):result['issues'].append(f'{user}: mobile signal delivery is disabled.')
             if 'events' in tables:
