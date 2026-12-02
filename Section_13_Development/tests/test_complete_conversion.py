@@ -65,7 +65,8 @@ class CompleteConversionTests(unittest.TestCase):
             for side in ('support','resistance','inst_support','inst_resistance'):
                 for edge in ('low','high'):packet.pop(f'{side}_zone_{edge}')
             digest.update(json.dumps(packet,sort_keys=True,separators=(',',':')).encode())
-        self.assertEqual(digest.hexdigest(),'81c4deb3c65dabdf2efd42d0c2138ffb6fc6460c13dc56b9327b78df429444e9')
+        # Golden packet updated for SMA-seeded EMA warm-up and dependent fields.
+        self.assertEqual(digest.hexdigest(),'a29ba60a1e1a9e801b2467a476eed0757c19809b02bd5c9734a8fc38f1c58816')
         from Section_4_Features.features.registry import load
         owners={row['name']:row for row in load()}
         for name in ('liquidity','support_resistance','sessions','order_blocks','trend','momentum','candle','market_structure'):
@@ -105,10 +106,13 @@ class CompleteConversionTests(unittest.TestCase):
         self.assertEqual(len(MANIFEST['contract']),537)
 
     def test_full_history_ema_and_checkpoint_equivalence(self):
-        engine=Engine('ETHUSDT','1m');restart=Engine('ETHUSDT','1m');expected=None
+        engine=Engine('ETHUSDT','1m');restart=Engine('ETHUSDT','1m');expected=None;seed=[]
         for i in range(650):
             close=100+math.sin(i/11)*12+i*.01;client=bar(i,close)
-            expected=close if expected is None else close*2/301+expected*299/301
+            if i<300:
+                seed.append(close)
+                expected=sum(seed)/300 if i==299 else None
+            else:expected=close*2/301+expected*299/301
             full=engine.step(client);resumed=restart.step(client)
             if i%79==0:restart=checkpoint.restore('ETHUSDT','1m',checkpoint.dump(restart,(2,3)),(2,3))
         self.assertAlmostEqual(full['ema300'],expected,delta=1e-10)
@@ -167,9 +171,9 @@ class CompleteConversionTests(unittest.TestCase):
 
     def test_live_fork_does_not_advance_closed_state(self):
         engine=Engine('ETHUSDT','1m')
-        for i in range(25):engine.step(bar(i,100+i%5))
+        for i in range(50):engine.step(bar(i,100+i%5))
         before=checkpoint.dump(engine,(0,0));fork=copy.deepcopy(engine)
-        live=fork.step(bar(25,110),is_confirmed=False,is_realtime=True)
+        live=fork.step(bar(50,110),is_confirmed=False,is_realtime=True)
         self.assertNotEqual(live['ema50'],engine.context.values['ema50'])
         self.assertEqual(checkpoint.dump(engine,(0,0)),before)
 
@@ -182,7 +186,7 @@ class CompleteConversionTests(unittest.TestCase):
 
     def test_all_six_regime_outputs_and_pair_memory(self):
         engine=Engine('ETHUSDT','1m')
-        for i in range(80):result=engine.step(bar(i,100+i*.5))
+        for i in range(350):result=engine.step(bar(i,100+i*.5))
         self.assertEqual(result['control_state'],'CONTROL_BULL')
         self.assertEqual(result['energy_state'],'ENERGY_NORMAL')
         self.assertEqual(result['regime_state'],'REGIME_BULL_TREND')
@@ -194,7 +198,9 @@ class CompleteConversionTests(unittest.TestCase):
         from Section_4_Features.conversion.validate_export import compare,timestamp
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'expected.csv'
-            path.write_text('time,open,high,low,close,volume,ema7\n0,100,101,99,100,10,100\n60,108,109,107,108,10,102\n')
+            path.write_text('time,open,high,low,close,volume,ema7\n'+
+                ''.join(f'{i*60},100,101,99,100,10,'+('100' if i==6 else '')+'\n' for i in range(7))+
+                '420,108,109,107,108,10,102\n')
             self.assertTrue(compare(path,'ETHUSDT','1m',['ema7'])['matches'])
             path.write_text(path.read_text().replace(',102\n',',103\n'))
             result=compare(path,'ETHUSDT','1m',['ema7'])
@@ -328,7 +334,7 @@ class ReplayStorageTests(unittest.TestCase):
         import sqlite3
         backup=features_store.DB_PATH.with_name('features.pre-pine-v3.db')
         with sqlite3.connect(backup) as conn:self.assertEqual(conn.execute('SELECT ema50 FROM features').fetchone()[0],123)
-        self.assertEqual(db.read_features('ETHUSDT','1m',0)['ema50'],100)
+        self.assertIsNone(db.read_features('ETHUSDT','1m',0)['ema50'])
 
     def test_higher_timeframe_daily_fields_fill_when_dependency_arrives(self):
         db.write_klines([bar(0,100,interval='3d',step=259200000)])
