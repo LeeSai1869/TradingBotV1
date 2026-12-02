@@ -19,6 +19,9 @@ async def exercise(base,library):
             protected_high=price*.7,protected_low=price*.6,protected_high_bar=1,protected_low_bar=0,
             current_structure='STRUCTURE_RANGE',structure_range_low=price-2,structure_range_high=price+2,structure_origin_bar=1,
             structure_events=json.dumps(events),structure_events_version='structure-events-v1',structure_event_status='READY'))
+    # Legacy rows with no origin must not put their pivot price at recognition time.
+    features[-3].update(structure_events=None,latest_confirmed_pivot_high=price+1000)
+    features[-2].update(structure_events=None,latest_confirmed_pivot_high=price+2000)
     db.write_features(features)
     async with async_playwright() as p:
         browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
@@ -35,6 +38,14 @@ async def exercise(base,library):
             await dialog.get_by_label(label,exact=True).check()
         await dialog.get_by_role('button',name='Apply',exact=True).click();await settle(page)
         geometry=await page.evaluate("async()=>{const m=await import('/overlays/structure_tags/index.js');return m.structureGeometry(DataCache.renderBars,Composer.config.featureStyles);}")
+        tags=await page.evaluate("async()=>{const m=await import('/overlays/structure_tags/index.js');return m.structureTags(DataCache.renderBars,Composer.config.featureStyles);}")
+        confirmed=[tag for tag in tags if tag['label'] in ('SH','SL')]
+        assert confirmed
+        by_time={row[2]//1000:row for row in rows}
+        for tag in confirmed:
+            assert tag['time'] in by_time
+            assert tag['price']==by_time[tag['time']][4 if tag['label']=='SH' else 5]
+        assert all(tag['price'] not in (price+1000,price+2000) for tag in confirmed)
         assert len(geometry['protectedLevels'])==2
         assert len(geometry['trendLines'])==2 and all(len(line['points'])>=2 for line in geometry['trendLines'])
         await page.wait_for_function("window.__structureLabels.some(t=>t.startsWith('PH '))&&window.__structureLabels.some(t=>t.startsWith('PL '))")
