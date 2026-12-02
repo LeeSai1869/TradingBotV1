@@ -13,3 +13,8 @@ listeners.push({data:{json:()=>({title:'ENA SELL',body:'Price 0.2375',data:{url:
 let closed=false;listeners.notificationclick({notification:{close:()=>closed=true,data:{url:'https://evil.test/'}},waitUntil:p=>waits.push(p)});await Promise.all(waits);assert.ok(closed);assert.equal(opened[0],'https://laptop.tailnet.ts.net/web_root/mobile.html');
 listeners.notificationclick({notification:{close(){},data:{url:view.url}},action:'dismiss',waitUntil(){throw Error('dismiss must not navigate');}});
 let intercepted=false;listeners.fetch({request:{method:'GET',url:'https://laptop.tailnet.ts.net/api/alerts/events'},respondWith(){intercepted=true;}});assert.equal(intercepted,false);
+const indicator={...event,name:'DI alert',field:'features.di_minus',details:{side:null},
+    message:'ENAUSDT 4h: DI− crossed below 25.00. Current DI−: 23.80.'};
+assert.deepEqual(notificationView(indicator).lines,[indicator.message]);
+assert.ok(!notificationView(indicator).lines.join(' ').includes('Confidence'));
+assert.deepEqual(notificationView({...indicator,name:'BUY'}).lines,[indicator.message]);

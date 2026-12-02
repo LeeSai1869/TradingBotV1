@@ -107,3 +107,18 @@ not calculate signals, change decision logic or access exchange credentials.
 The independent optional FCM worker reads the existing alert store. Missing
 Firebase setup leaves desktop alerts and history usable. End-to-end FCM receipt
 requires your real project, phone and running laptop and must be checked there.
+
+## Indicator alerts versus BUY/SELL signals (1.0.1)
+
+Custom indicator/price alerts show the stored condition sentence and observed
+value, for example `BTCUSDT 15m: DI− crossed below 25.00. Current DI−: 23.80.`
+They do not show confidence or opportunity-zone placeholders. BUY/SELL signals
+retain their price/confidence/zone cards. Both inbox cards and system banners
+use this distinction. Desktop and browser Web Push use the same stored message.
+
+Update the backend and rebuild/install this APK to update native presentation.
+Updating only Python cannot replace the Android renderer already on the phone.
+Build on the original machine with the same application ID/signing key, then
+install the new APK as an update; no uninstall or app-data reset is required.
+Older saved alerts show their original stored message. This changes presentation
+only, not alert thresholds, crossing detection, subscriptions or calculations.

@@ -31,6 +31,21 @@ def display_value(value, field):
     return str(value) if field in raw else f'{value:.2f}'
 
 
+def condition_message(spec,value,target,*,live=False):
+    labels={'features.di_minus':'DI−','features.di_plus':'DI+',
+            'features.di_spread':'Absolute DI spread','features.rsi':'RSI'}
+    def label(field):return labels.get(field,FIELDS.get(field,field))
+    field=spec['field'];other=spec.get('target_field')
+    threshold=display_value(target,other or field)
+    comparison=f"{label(other)} ({threshold})" if other else threshold
+    wording={'above':'is above','at_or_above':'is at or above',
+             'below':'is below','at_or_below':'is at or below','equals':'equals',
+             'crosses_above':'crossed above','crosses_below':'crossed below'}
+    return (f"{spec['symbol']} {spec['interval']}: {'Live ' if live else ''}"
+            f"{label(field)} {wording[spec['operator']]} {comparison}. "
+            f"Current {label(field)}: {display_value(value,field)}.")
+
+
 def open_db():
     path = auth.USERS_FILE.with_name('alerts.sqlite3')
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -235,7 +250,7 @@ def evaluate_live(rule,spec):
                     conn.execute('INSERT OR REPLACE INTO live_state VALUES (?,?,?,?)',(rule['id'],value,target,rule['revision']))
                     status='Watching live price'
                     if fired:
-                        message=f"{spec['name']}: {symbol} {iv} live — {FIELDS[spec['field']]} {spec['operator'].replace('_',' ')} {display_value(target, spec.get('target_field') or spec['field'])} (value {display_value(value, spec['field'])})"
+                        message=condition_message(spec,value,target,live=True)
                         event={'details':notification_payload.details(bar),'name':spec['name'],'message':message,'symbol':symbol,'interval':iv,'field':spec['field'],'value':value,'target':target,'bar_time':bar['open_time'],'sound':spec['sound'],'notify':spec['notify'],'created':int(time.time()*1000),'mode':'live'}
                         inserted=conn.execute('INSERT OR IGNORE INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES(?,?,?,?,?,?)',(rule['owner'],rule['id'],version,bar['open_time'],event['created'],json.dumps(event))).rowcount
                         status='Triggered' if inserted else 'Already triggered on this candle'
@@ -289,7 +304,7 @@ def evaluate_rule(rule,details_cache=None):
                 cursor=bar['open_time']; previous=bar
                 status='Watching new closed candles' if value is not None and target is not None else 'Field has no numeric value on last candle'
                 if fired:
-                    message=f"{spec['name']}: {symbol} {iv} — {FIELDS[spec['field']]} {spec['operator'].replace('_',' ')} {display_value(target, spec.get('target_field') or spec['field'])} (value {display_value(value, spec['field'])})"
+                    message=condition_message(spec,value,target)
                     if spec['field'].startswith('decision.'):
                         message=f"{symbol} {iv} {spec['field'].split('.')[1].upper()} · {bar['client']['close']}"
                     side=spec['field'].split('.')[1].upper() if spec['field'].startswith('decision.') else None

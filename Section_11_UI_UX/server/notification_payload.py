@@ -27,11 +27,19 @@ def chart_url(event):
     return '/?'+urlencode(dict(symbol=event['symbol'],interval=event['interval'],at=event['bar_time']))
 
 
+def is_signal(event):
+    return ((event.get('details') or {}).get('side') in ('BUY','SELL') or
+            event.get('field') in ('decision.buy','decision.sell') or
+            not event.get('field') and event.get('name') in ('BUY','SELL'))
+
+
 def push_payload(event):
     data=event.get('details') or {};fmt=lambda value:'Unavailable' if number(value) is None else f'{value:g}'
     upper=data.get('upper') or {};lower=data.get('lower') or {}
     title=f"{event['symbol']} {event['interval']} {data.get('side') or event['name']}"
     stamp=datetime.fromtimestamp((data.get('signal_ms') or event['created'])/1000,timezone.utc).isoformat()
     body=f"Time {stamp}\nPrice {fmt(data.get('price'))} · Confidence {fmt(data.get('confidence'))}/100\nSell OZ upper {fmt(upper.get('high'))} · Buy OZ lower {fmt(lower.get('low'))}"
+    if not is_signal(event):
+        body=event.get('message') or f"{event['symbol']} {event['interval']}: {event['name']}."
     return dict(title=title,body=body,tag=f"signal-{event['seq']}",timestamp=data.get('signal_ms') or event['created'],
-                data=dict(url='/web_root/mobile.html?seq='+str(event['seq']),event={key:event.get(key) for key in ('seq','name','symbol','interval','bar_time','created','details')}))
+                data=dict(url='/web_root/mobile.html?seq='+str(event['seq']),event={key:event.get(key) for key in ('seq','name','symbol','interval','bar_time','created','details','field','message','value','target','mode')}))
