@@ -49,3 +49,26 @@ test('only the current candidate is drawn, including delayed activation with an 
  bars.push(bar(4,{candidate_pivot:1,candidate_pivot_high_time:180000,candidate_pivot_high_price:13}));
  assert.deepEqual(tags.structureTags(bars,cfg).map(t=>[t.label,t.time,t.price]),[['CH',180,13]]);
 });
+
+test('legacy confirmed price without an origin never becomes a floating confirmation-candle marker',()=>{
+ const bars=[bar(0,{latest_confirmed_pivot_high:10,latest_confirmed_pivot_low:8}),
+  bar(1,{latest_confirmed_pivot_high:12,latest_confirmed_pivot_low:7})];
+ assert.deepEqual(tags.structureTags(bars,styles),[]);
+});
+test('legacy confirmed price uses only a matching recorded origin, not price searches',()=>{
+ const bars=[bar(0,{}),bar(1,{latest_confirmed_pivot_high:10}),
+  bar(2,{latest_confirmed_pivot_high:12,nearest_swing_high:12,nearest_swing_high_time:0})];
+ assert.deepEqual(tags.structureTags(bars,styles).map(t=>[t.label,t.time,t.price]),[['SH',0,12]]);
+ for(const fields of [{nearest_swing_high:11},{nearest_swing_high_time:null},
+   {nearest_swing_high_time:180000},{nearest_swing_high_time:-60000}]){
+  assert.deepEqual(tags.structureTags([...bars.slice(0,2),bar(2,{...bars[2].features,...fields})],styles),[]);
+ }
+});
+test('confirmed events mark original candles and reject future or unloaded origins',()=>{
+ const event={type:'PIVOT_HIGH',origin_time:0,confirmation_time:120000,price:12};
+ const bars=[bar(0,{}),bar(1,{}),bar(2,{structure_events:JSON.stringify([event,event])})];
+ assert.deepEqual(tags.structureTags(bars,styles).map(t=>[t.label,t.time,t.price]),[['SH',0,12]]);
+ assert.deepEqual(tags.structureTags(bars.slice(1),styles),[]);
+ bars[2].features.structure_events=JSON.stringify([{...event,origin_time:180000}]);
+ assert.deepEqual(tags.structureTags(bars,styles),[]);
+});

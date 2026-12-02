@@ -13,8 +13,12 @@ export function structureTags(bars, styles) {
 
     const tags = [];
     const visibleTimes = new Set(bars.filter(bar => !bar.provisional).map(bar => bar.time));
+    const identities = new Set();
     const add = (key, label, side, time, price) => {
         if (!styles[key]?.visible || !visibleTimes.has(time) || !Number.isFinite(price)) return;
+        const identity=`${label}:${side}:${time}:${price}`;
+        if(identities.has(identity))return;
+        identities.add(identity);
         tags.push({label, side, time, price, color: styles[key].color});
     };
     let previous = null;
@@ -22,7 +26,6 @@ export function structureTags(bars, styles) {
         if (bar.provisional) continue;
         const f = bar.features ?? {};
         const prior = previous?.features;
-        const contiguous = previous?.client?.close_time + 1 === bar.open_time;
         for (const level of levels) {
             const {side} = level;
             const protectedKey = 'protected_' + side;
@@ -33,8 +36,14 @@ export function structureTags(bars, styles) {
             }
             const confirmedKey = 'latest_confirmed_pivot_' + side;
             if (f.structure_events == null && prior && f[confirmedKey] !== prior[confirmedKey]) {
-                // Older stored rows have the confirmed price but no origin event.
-                add(confirmedKey, level.confirmed, side, bar.time, f[confirmedKey]);
+                // Legacy rows can still carry an explicit matching swing origin.
+                // A changed price alone cannot identify the pivot candle: never
+                // attach that price to the candle which happened to confirm it.
+                const origin=f['nearest_swing_'+side+'_time'];
+                if(f['nearest_swing_'+side]===f[confirmedKey] &&
+                   Number.isFinite(origin) && origin<=bar.open_time){
+                    add(confirmedKey, level.confirmed, side, Math.floor(origin/1000), f[confirmedKey]);
+                }
             }
 
         }
@@ -45,7 +54,7 @@ export function structureTags(bars, styles) {
             try { events = JSON.parse(f.structure_events); } catch { events = null; }
             for (const event of Array.isArray(events) ? events : []) {
                 const level = levels.find(({side}) => event?.type === 'PIVOT_' + side.toUpperCase());
-                if (level && event.confirmation_time === bar.open_time && Number.isFinite(event.origin_time)) {
+                if (level && event.confirmation_time === bar.open_time && Number.isFinite(event.origin_time) && event.origin_time<=event.confirmation_time) {
                     const originTime = Math.floor(event.origin_time / 1000);
                     add('latest_confirmed_pivot_' + level.side, level.confirmed, level.side, originTime, event.price);
                 }
