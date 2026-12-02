@@ -2,9 +2,17 @@
 KERNELS={
 'ema': '''
 def calculate(state,value,length):
+    """Seed with N closes; expose no EMA before the full period is available."""
     if not rt.is_na(value):
-        alpha=2/(length+1)
-        state['value']=value if 'value' not in state else alpha*value+(1-alpha)*state['value']
+        if 'value' not in state:
+            seed=state.setdefault('seed',[])
+            seed.append(value)
+            if len(seed)==length:
+                state['value']=sum(seed)/length
+                del state['seed']
+        else:
+            alpha=2/(length+1)
+            state['value']=alpha*value+(1-alpha)*state['value']
     return state.get('value',rt.NA)
 ''',
 'rsi': '''
