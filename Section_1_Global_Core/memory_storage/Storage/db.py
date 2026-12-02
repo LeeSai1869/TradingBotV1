@@ -315,7 +315,7 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     return {"bars": bars, "next_before": bars[0]['open_time'] if has_more else None, "history_pending":cursor is not None}
 
 
-def read_state_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.):
+def read_state_page_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.):
     """Next ascending stored page after an exclusive timestamp, with full bar data."""
     if type(after) is not int or after<0 or not 1<=limit<=1000:raise ValueError('Invalid forward cursor or limit')
     if not klines_store.DB_PATH.exists():return {'bars':[],'next_after':None,'after':after}
