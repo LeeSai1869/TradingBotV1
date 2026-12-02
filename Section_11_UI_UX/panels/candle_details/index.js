@@ -1,7 +1,8 @@
 import {formatValue} from '../../web_root/value_format.js';
 import {formatTurnover, isUSDT, turnover} from '../../web_root/quote_volume.js';
 export const name='candle_details';
-let box, cache, hoverTime=null, positions=new Map(), lastBar, lastPrevious;
+let box, cache, hoverTime=null, positions=new Map(), lastBar, lastPrevious, lastEmaStyle;
+const EMA_PERIODS=[7,25,50,100,200,300];
 function render(){
     if(!box || !cache)return;
     const bars=cache.renderBars||cache.bars||[];
@@ -9,7 +10,10 @@ function render(){
     const bar=bars[index];
     if(!bar){box.textContent='Waiting for candle data…';lastBar=lastPrevious=null;return;}
     const previous = bars[index-1];
-    if (bar === lastBar && previous === lastPrevious) return;
+    const config=window.Composer?.config||{};
+    const emaStyle=JSON.stringify([config.display?.ema50,config.ema,EMA_PERIODS.map(p=>config.featureStyles?.[`ema${p}`])]);
+    if (bar === lastBar && previous === lastPrevious && emaStyle===lastEmaStyle) return;
+    lastEmaStyle=emaStyle;
     lastBar=bar;lastPrevious=previous;
     const candle=bar.client;
     const change=previous?.client.close?((candle.close-previous.client.close)/previous.client.close)*100:null;
@@ -19,6 +23,21 @@ function render(){
     for(const [label,n] of [['Open',candle.open],['High',candle.high],['Low',candle.low],['Close',candle.close],['Volume',candle.volume],...(isUSDT(bar)?[['Volume in USDT',formatTurnover(turnover(bar))]]:[]),['Change %',change]]){
         const term=document.createElement('dt'),value=document.createElement('dd');term.textContent=({Open:'O',High:'H',Low:'L',Close:'C',Volume:'Vol','Volume in USDT':'','Change %':'Δ%'})[label];term.title=label;value.textContent=formatValue(n,`client.${label.toLowerCase()}`)+(label==='Change %' && n!==null?'%':'');list.append(term,value);
     }box.append(list);
+    const emas=document.createElement('div');emas.id='candle-ema-values';emas.setAttribute('aria-label','EMA values');
+    Object.assign(emas.style,{display:'flex',flexWrap:'wrap',gap:'4px 14px',marginTop:'4px',fontVariantNumeric:'tabular-nums'});
+    if(config.display?.ema50!==false){
+        for(const period of EMA_PERIODS){
+            const style=config.featureStyles?.[`ema${period}`];
+            if(!(style?style.visible:(config.ema?.periods||[50]).includes(period)))continue;
+            const value=bar.features?.[`ema${period}`];
+            const label=document.createElement('span');label.dataset.emaPeriod=period;
+            label.style.color=style?.color||config.ema?.color||'#f5c542';
+            label.textContent=`EMA ${period} ${formatValue(value,`features.ema${period}`)}`;
+            label.title=Number.isFinite(value)?`EMA ${period} · selected candle`:`EMA ${period} unavailable for this candle`;
+            emas.append(label);
+        }
+    }
+    if(emas.childElementCount)box.append(emas);
 }
 export function mount(chart){
     box=document.createElement('section');box.id='candle-details';box.setAttribute('aria-label','Candle details');document.getElementById('chart').append(box);
