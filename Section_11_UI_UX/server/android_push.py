@@ -72,7 +72,7 @@ def send(token,event,owner,sound,cfg):
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     credentials=service_account.Credentials.from_service_account_file(cfg['service_account_file'],scopes=['https://www.googleapis.com/auth/firebase.messaging'])
-    compact={key:event.get(key) for key in ('seq','name','symbol','interval','bar_time','created','details','message')}
+    compact={key:event.get(key) for key in ('seq','name','symbol','interval','bar_time','created','details','message','field','value','target','mode')}
     payload={'message':{'token':token,'data':{'event':json.dumps(compact,separators=(',',':')),'owner':owner,'origin':cfg['origin'],'sound':'true' if sound else 'false'},'android':{'priority':'HIGH','ttl':'300s'}}}
     with AuthorizedSession(credentials) as session:
         response=session.post(f"https://fcm.googleapis.com/v1/projects/{cfg['project_id']}/messages:send",json=payload,timeout=5,allow_redirects=False)

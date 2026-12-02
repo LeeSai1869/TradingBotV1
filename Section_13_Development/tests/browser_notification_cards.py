@@ -28,6 +28,18 @@ async def exercise(base,library):
         await page.get_by_role('button',name='Go to latest candle',exact=True).click()
         await page.wait_for_function('!DataCache.loading && DataCache.latestBar?.open_time===1781654400000-60000')
         assert 'at=' not in page.url
+        sentence='SUIUSDT 1m: DI− crossed below 25.00. Current DI−: 23.80.'
+        custom=dict(event,name='DI threshold',field='features.di_minus',message=sentence,
+                    bar_time=t+60000,created=int(time.time()*1000),details={'side':None,'price':101})
+        conn=alerts.open_db()
+        with conn:conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('user','custom-card-test','0',t+60000,custom['created'],json.dumps(custom)))
+        conn.close()
+        custom_card=page.locator('#alert-toasts .alert-toast').filter(has_text='DI threshold')
+        await custom_card.wait_for()
+        assert sentence in await custom_card.inner_text()
+        assert 'Confidence' not in await custom_card.inner_text()
+        assert 'Buy OZ' not in await custom_card.inner_text()
+        await custom_card.get_by_role('button',name='Dismiss notification').click()
         mobile=await browser.new_page();await mobile.goto(base+'/web_root/mobile.html')
         await mobile.clock.install();await mobile.evaluate("async()=>{const m=await import('/web_root/notification_view.js');document.body.append(m.notificationCard({name:'Test',symbol:'BTCUSDT',interval:'1m',bar_time:0,created:Date.now()},{ephemeral:true}));}")
         assert await mobile.locator('.alert-toast').count()==1
@@ -36,6 +48,6 @@ async def exercise(base,library):
         await mobile.get_by_text('Signed in as user',exact=True).wait_for();assert await mobile.get_by_role('button',name='Enable mobile notifications').is_disabled()
         assert 'HTTPS' in await mobile.locator('#mobile-setup').inner_text()
         assert not errors,errors
-        await browser.close();print('PASS: rich card, dismiss, 20s expiry, historical signal chart focus, installable mobile shell and explicit setup-needed state')
+        await browser.close();print('PASS: BUY/SELL rich cards, custom condition sentences, dismiss, expiry, chart navigation and mobile shell')
 
 if __name__=='__main__':run(Path(sys.argv[1]).resolve(),exercise)

@@ -33,8 +33,7 @@ public final class Messages extends FirebaseMessagingService {
             if(!state.enabled()||android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
             channels(this);Intent intent=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("seq",event.getLong("seq"));
             PendingIntent target=PendingIntent.getActivity(this,(int)(event.getLong("seq")&0x7fffffff),intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-            JSONObject details=event.optJSONObject("details");String side=details==null?event.optString("name"):details.optString("side",event.optString("name"));
-            String title=event.optString("symbol")+" "+event.optString("interval")+" "+side;
+            String title=CardText.title(event);
             String body=CardText.body(event);
             Notification notification=new Notification.Builder(this,state.sound()?AUDIBLE:SILENT).setSmallIcon(R.drawable.ic_notification).setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setWhen(event.optLong("created",System.currentTimeMillis())).setShowWhen(true).setContentIntent(target).setAutoCancel(true).build();
             getSystemService(NotificationManager.class).notify(state.get("origin")+"|"+state.get("owner")+"|"+event.getLong("seq"),0,notification);
