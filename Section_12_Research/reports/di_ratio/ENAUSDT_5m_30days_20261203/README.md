@@ -6,11 +6,33 @@ trading app is needed. Drag/scroll or choose 1 day, 2 days, 7 days or Full month
 Price, DI+/DI− and the selected ratio use synchronized ranges and crosshairs.
 The initial view shows the last two days for legibility.
 
-The selector switches between:
+The selector now switches between four versions, plus a side-by-side comparison:
 
 - Raw ratio: DI+ / DI−, neutral = 1, with no upper limit.
 - Log ratio: log2(DI+ / DI−), neutral = 0. +1 means DI+ is twice DI−;
   −1 means DI− is twice DI+. Zero/invalid inputs would be unavailable.
+- Normalized directional balance: `(DI+ − DI−)/(DI+ + DI−)`, bounded −1 to +1.
+- Spread-weighted log ratio: `log2(DI+/DI−) * abs(DI+ − DI−)`, neutral 0 and unbounded.
+- Compare mode: log ratio, balance and weighted ratio in separate synchronized
+  panes below price and DI+/DI−/spread. Their different units use separate scales.
+
+The initial view remains the original log ratio. The **30 Nov example** button
+opens 04:30–07:30 UTC in compare mode. The **Full month** control now permits
+all 8,640 candles to fit instead of being restricted by minimum candle spacing.
+No division-by-spread variant is included: it is singular at equal DI values.
+
+Expand the descriptive test table in the page header, or read
+`VARIANT_RESULTS.md` / `variant_results.json` for the defined next-open reference
+and forward windows. Balance had the same 955 bearish-trough confirmations as
+log ratio; weighted log had 1,254. The samples overlap and are not a strategy
+backtest. Median 30-minute raw returns were negative for both signal sets; no
+claim of improved trading performance is supported by this check.
+`spread_variants_example.png` shows the five-pane 30 November comparison.
+
+`study.js` and `study_template.html` are build sources; the output HTML still
+contains all code and data inline. Rebuild with `python3 build_study.py` from this
+folder using only the Python standard library. It reuses the embedded stored DI
+sample; it does not connect to a market database or exchange.
 
 `overview.png` shows the full month (price as five-minute closes).
 `detail_48h.png` shows actual OHLC candles and both ratio versions for the final
