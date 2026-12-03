@@ -17,7 +17,10 @@ async def exercise(base,library):
         event=dict(name='BUY',symbol='SUIUSDT',interval='1m',bar_time=t,created=int(time.time()*1000),field='decision.buy',sound='none',notify=False,
             message='SUI historical BUY',details={'side':'BUY','price':101,'confidence':88,'upper':{'low':105,'high':106},'lower':{'low':94,'high':95}})
         conn=alerts.open_db()
-        with conn:conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('user','card-test','0',t,event['created'],json.dumps(event)))
+        with conn:
+            conn.execute('INSERT OR IGNORE INTO rules VALUES (?,?,?,?,?,?,?,?)',('card-test','user',json.dumps({'enabled':True}),0,'0',0,'test','Watching'))
+            conn.execute('INSERT OR IGNORE INTO rules VALUES (?,?,?,?,?,?,?,?)',('custom-card-test','user',json.dumps({'enabled':True}),0,'0',0,'test','Watching'))
+            conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('user','card-test','0',t,event['created'],json.dumps(event)))
         conn.close()
         card=page.locator('#alert-toasts .alert-toast').filter(has_text='SUIUSDT 1m BUY');await card.wait_for()
         assert '88/100' in await card.inner_text();assert '106' in await card.inner_text();assert '94' in await card.inner_text()
@@ -32,11 +35,17 @@ async def exercise(base,library):
         custom=dict(event,name='DI threshold',field='features.di_minus',message=sentence,
                     bar_time=t+60000,created=int(time.time()*1000),details={'side':None,'price':101})
         conn=alerts.open_db()
-        with conn:conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('user','custom-card-test','0',t+60000,custom['created'],json.dumps(custom)))
+        with conn:
+            conn.execute('INSERT OR IGNORE INTO rules VALUES (?,?,?,?,?,?,?,?)',('card-test','user',json.dumps({'enabled':True}),0,'0',0,'test','Watching'))
+            conn.execute('INSERT OR IGNORE INTO rules VALUES (?,?,?,?,?,?,?,?)',('custom-card-test','user',json.dumps({'enabled':True}),0,'0',0,'test','Watching'))
+            cancelled=dict(custom,name='Deleted alert must not toast')
+            conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('user','deleted-rule','0',t+60000,custom['created'],json.dumps(cancelled)))
+            conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('user','custom-card-test','0',t+60000,custom['created'],json.dumps(custom)))
         conn.close()
         custom_card=page.locator('#alert-toasts .alert-toast').filter(has_text='DI threshold')
         await custom_card.wait_for()
         assert sentence in await custom_card.inner_text()
+        assert await page.locator('#alert-toasts .alert-toast').filter(has_text='Deleted alert must not toast').count()==0
         assert 'Confidence' not in await custom_card.inner_text()
         assert 'Buy OZ' not in await custom_card.inner_text()
         await custom_card.get_by_role('button',name='Dismiss notification').click()
@@ -45,7 +54,7 @@ async def exercise(base,library):
         assert await mobile.locator('.alert-toast').count()==1
         await mobile.clock.fast_forward(20001);assert await mobile.locator('.alert-toast').count()==0
         await mobile.get_by_label('Username',exact=True).fill('user');await mobile.get_by_label('Password',exact=True).fill('test-password-long');await mobile.get_by_role('button',name='Sign in',exact=True).click()
-        await mobile.get_by_text('Signed in as user',exact=True).wait_for();assert await mobile.get_by_role('button',name='Enable mobile notifications').is_disabled()
+        await mobile.get_by_text('Signed in as user',exact=True).wait_for();await mobile.wait_for_function('document.getElementById("mobile-connect").disabled')
         assert 'HTTPS' in await mobile.locator('#mobile-setup').inner_text()
         assert not errors,errors
         await browser.close();print('PASS: BUY/SELL rich cards, custom condition sentences, dismiss, expiry, chart navigation and mobile shell')

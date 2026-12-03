@@ -53,6 +53,14 @@ def inspect(path=None, owner=None, now=None):
                     'oldest_cursors':[{'symbol':json.loads(r['spec']).get('symbol'),
                         'interval':json.loads(r['spec']).get('interval'),'status':r['status'],'cursor':r['cursor']}
                         for r in sorted(enabled,key=lambda r:r['cursor'])[:8]]}
+                rule_columns={r[1] for r in conn.execute('PRAGMA table_info(rules)')}
+                if {'id','created'}<=rule_columns:
+                    newest=conn.execute("SELECT id,spec,status,cursor,created FROM rules WHERE owner=? AND id NOT LIKE 'auto:%' AND id NOT LIKE 'scope:%' ORDER BY created DESC LIMIT 8",(user,)).fetchall()
+                    summary['newest_custom_rules']=[{'name':json.loads(r['spec']).get('name'),
+                        'symbol':json.loads(r['spec']).get('symbol'),'interval':json.loads(r['spec']).get('interval'),
+                        'field':json.loads(r['spec']).get('field'),'operator':json.loads(r['spec']).get('operator'),
+                        'enabled':json.loads(r['spec']).get('enabled'),'status':r['status'],'cursor':r['cursor'],
+                        'created_utc_ms':r['created']} for r in newest]
                 failed=sum(r['status'].startswith('Evaluation error:') for r in enabled)
                 if failed:result['issues'].append(f'{user}: {failed} enabled alert rules are failing evaluation; delivery cannot recover until the evaluator is fixed.')
                 if not enabled:result['issues'].append(f'{user}: no enabled alert rules.')
@@ -60,6 +68,14 @@ def inspect(path=None, owner=None, now=None):
             if 'events' in tables:
                 row=conn.execute('SELECT COUNT(*),MAX(created),MAX(seq) FROM events WHERE owner=?',(user,)).fetchone()
                 summary.update(event_count=row[0],latest_event_age_seconds=None if row[1] is None else round(now-row[1]/1000,1))
+                event_columns={r[1] for r in conn.execute('PRAGMA table_info(events)')}
+                if 'packet' in event_columns:
+                    recent=conn.execute('SELECT seq,created,packet FROM events WHERE owner=? ORDER BY seq DESC LIMIT 5',(user,)).fetchall()
+                    summary['latest_event_samples']=[{'seq':r['seq'],'created_utc_ms':r['created'],
+                        'name':json.loads(r['packet']).get('name'),'field':json.loads(r['packet']).get('field'),
+                        'message':json.loads(r['packet']).get('message'),
+                        'signal_utc_ms':(json.loads(r['packet']).get('details') or {}).get('signal_ms')} for r in recent]
+
             result['accounts'].append(summary)
             registered=0
             for table,transport in (('android_devices','android'),('push_devices','web_push')):
@@ -71,6 +87,12 @@ def inspect(path=None, owner=None, now=None):
                     device['retry_in_seconds']=max(0,round(device.pop('next_try')-now,1))
                     if 'events' in tables:
                         device['recent_events_after_cursor']=conn.execute('SELECT COUNT(*) FROM events WHERE owner=? AND seq>? AND created>=?',(user,row['cursor'],(now-300)*1000)).fetchone()[0]
+                    if 'rules' in tables:
+                        rule_cols={r[1] for r in conn.execute('PRAGMA table_info(rules)')}
+                        if {'revision','created','spec','id'}<=rule_cols and 'events' in tables:
+                            pending=conn.execute('SELECT rule_id,packet FROM events WHERE owner=? AND seq>? ORDER BY seq LIMIT 100',(user,row['cursor'])).fetchall()
+                            reasons=Counter(alerts.delivery_block_reason(conn,user,json.loads(e['packet'])|{'rule_id':e['rule_id']}) or 'eligible' for e in pending)
+                            device['next_batch_delivery']=dict(reasons)
                     result['devices'].append(device)
                     if device.get('enabled')==0:result['issues'].append(f'{user}: Android device notifications are disabled.')
                     if device['last_error']:result['issues'].append(f"{user}: {transport}: {device['last_error']}")

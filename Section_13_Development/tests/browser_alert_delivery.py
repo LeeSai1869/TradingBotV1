@@ -163,24 +163,25 @@ async def main():
             assert prefs['notify'] is True
             assert await page.evaluate('permissionRequests')==[True]
             # Installed desktop app uses native IPC, including when browser notices are unavailable.
-            await page.evaluate("window.nativeCalls=[];window.nativeFailure=false;window.__TAURI__={core:{invoke:async(command,args)=>{if(nativeFailure)throw Error('Native notification failed');nativeCalls.push({command,...args});}}}")
+            await page.evaluate("window.nativeCalls=[];window.nativeFailure=false;window.__TAURI__={core:{invoke:async(command,args)=>{if(nativeFailure)throw Error('Native notification failed');nativeCalls.push({command,...args});if(command==='plugin:notification|is_permission_granted')return true;}}}")
             events.append(signal(13,'BUY'))
             await page.evaluate("dispatchEvent(new Event('focus'))")
-            await page.wait_for_function('nativeCalls.length===1')
-            call=await page.evaluate('nativeCalls[0]')
+            await page.wait_for_function("nativeCalls.filter(c=>c.command==='plugin:notification|notify').length===1")
+            call=await page.evaluate("nativeCalls.filter(c=>c.command==='plugin:notification|notify')[0]")
             assert call['command']=='plugin:notification|notify'
             assert 'BUY' in call['options']['title']
             assert await page.evaluate('notices.length')==3
             events.append(signal(14,'SELL'))
             await page.evaluate("dispatchEvent(new Event('focus'))")
-            await page.wait_for_function('nativeCalls.length===2')
-            assert 'SELL' in await page.evaluate('nativeCalls[1].options.title')
+            await page.wait_for_function("nativeCalls.filter(c=>c.command==='plugin:notification|notify').length===2")
+            assert 'SELL' in await page.evaluate("nativeCalls.filter(c=>c.command==='plugin:notification|notify')[1].options.title")
             await page.evaluate('nativeFailure=true')
             events.append(signal(15,'BUY'))
             await page.evaluate("dispatchEvent(new Event('focus'))")
             await page.get_by_role('status').filter(has_text='Native notification failed').wait_for()
             assert await page.locator('.alert-toast').count()>0
 
+            await page.evaluate('delete window.__TAURI__')
             # Rejected/dismissed/unsupported permission never disables existing delivery.
             await desktop.uncheck()
             await page.wait_for_function("!document.querySelector('[name=notify]').disabled")

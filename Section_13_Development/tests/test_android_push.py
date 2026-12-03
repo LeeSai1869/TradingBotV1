@@ -15,6 +15,7 @@ class AndroidInbox(unittest.TestCase):
         conn=alerts.open_db()
         with conn:
             for i in range(count):
+                conn.execute('INSERT OR IGNORE INTO rules VALUES (?,?,?,?,?,?,?,?)',(owner+str(i),owner,json.dumps({'enabled':True}),0,'0',0,'test','Watching'))
                 packet=dict(name='BUY',symbol='BTCUSDT',interval='1m',field='decision.buy',created=int(push.time.time()*1000),bar_time=i,mobile=True)
                 conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',(owner,owner+str(i),'0',i,packet['created'],json.dumps(packet)))
         conn.close()

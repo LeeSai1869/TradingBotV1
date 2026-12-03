@@ -24,7 +24,9 @@ class MobilePush(unittest.TestCase):
     def event(self):
         event=dict(name='BUY',symbol='BTCUSDT',interval='1m',bar_time=120000,created=int(push.time.time()*1000),field='decision.buy',sound='none',notify=True,message='BUY',details={'side':'BUY','price':100,'confidence':88,'upper':{'low':105,'high':106},'lower':{'low':94,'high':95}})
         conn=alerts.open_db()
-        with conn:conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('admin','signal','0',120000,event['created'],json.dumps(event)))
+        with conn:
+            conn.execute('INSERT OR IGNORE INTO rules VALUES (?,?,?,?,?,?,?,?)',('signal','admin',json.dumps({'enabled':True}),0,'0',0,'test','Watching'))
+            conn.execute('INSERT INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES (?,?,?,?,?,?)',('admin','signal','0',120000,event['created'],json.dumps(event)))
         conn.close()
 
     def test_scope_is_independent_of_desktop_and_delivery_is_durable(self):

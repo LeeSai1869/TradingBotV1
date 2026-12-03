@@ -113,7 +113,7 @@ def deliver_once():
         if budget<=0:break
         if device['owner'] not in auth.users():continue
         packet=alerts.events(device['owner'],device['cursor']);cursor=device['cursor'];error='';failures=0;next_try=0;sent=device['last_sent'];gone=False
-        for event in packet['events'][:20]:
+        for event in packet['events']:
             if not device['enabled'] or not event.get('mobile') or time.time()*1000-event['created']>MAX_AGE_SECONDS*1000:
                 cursor=event['seq'];continue
             if budget<=0:break
@@ -123,6 +123,11 @@ def deliver_once():
                 try:current=check.execute('SELECT 1 FROM push_devices WHERE id=? AND owner=? AND subscription=? AND cursor=?',(device['id'],device['owner'],device['subscription'],device['cursor'])).fetchone()
                 finally:check.close()
                 if not current:break
+                latest=alerts.open_db()
+                try:blocked=alerts.delivery_block_reason(latest,device['owner'],event)
+                finally:latest.close()
+                if blocked:
+                    cursor=event['seq'];continue
                 payload=notification_payload.push_payload(event);payload['data'].update(account=device['owner'],server=cfg['origin']);payload['silent']=not bool(device['sound'])
                 send(json.loads(device['subscription']),payload,cfg)
                 cursor=event['seq'];sent=int(time.time()*1000)
