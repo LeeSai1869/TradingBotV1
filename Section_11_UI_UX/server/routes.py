@@ -116,7 +116,7 @@ def handle_get(path, raw_qs, server):
             epochs = data_policy.read()['epochs']
             packet = {"symbol": symbol, "interval": interval,
                       "storage_epoch": f"{epochs.get(f'symbol:{symbol}', 0)}:{epochs.get(f'interval:{interval}', 0)}",
-                      **(db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference))}
+                      **(db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas=True) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=True))}
             active = data_policy.enabled(symbol, interval)
             if ob_frames:
                 end=packet['bars'][-1]['client']['close_time']+1 if packet['bars'] else None

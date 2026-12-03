@@ -252,7 +252,7 @@ def read_chart_prices(symbol, interval, limit):
     ]
 
 
-def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False):
+def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False,resolve_emas=False):
     """One combined record per stored candle, with an exclusive older cursor.
 
     Keep the selected kline keys authoritative even while the ingestion
@@ -289,6 +289,9 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
             "features": features_by_time.get(open_time),
             "adcn": decisions_by_time.get(open_time),
         })
+    if resolve_emas:
+        from . import ema_reads
+        ema_reads.overlay(symbol,interval,bars)
     # Two predecessor rows seed the same Section 8 gate at page boundaries.
     # This is a bounded read-only projection; it does not backfill ADCN memory.
     from Section_8_Decision_Engine.presentation import annotate
@@ -315,7 +318,7 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     return {"bars": bars, "next_before": bars[0]['open_time'] if has_more else None, "history_pending":cursor is not None}
 
 
-def read_state_page_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.):
+def read_state_page_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.,resolve_emas=False):
     """Next ascending stored page after an exclusive timestamp, with full bar data."""
     if type(after) is not int or after<0 or not 1<=limit<=1000:raise ValueError('Invalid forward cursor or limit')
     if not klines_store.DB_PATH.exists():return {'bars':[],'next_after':None,'after':after}
@@ -324,7 +327,7 @@ def read_state_page_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_
     finally:conn.close()
     if not times:return {'bars':[],'next_after':None,'after':after}
     end=times[min(limit,len(times))-1][0]+1
-    packet=read_state_page(symbol,interval,limit,before=end,fee_bps=fee_bps,slippage_bps=slippage_bps)
+    packet=read_state_page(symbol,interval,limit,before=end,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas=resolve_emas)
     packet['bars']=[b for b in packet['bars'] if b['open_time']>after]
     packet['after']=after
     packet['next_after']=packet['bars'][-1]['open_time'] if len(times)>limit and packet['bars'] else None

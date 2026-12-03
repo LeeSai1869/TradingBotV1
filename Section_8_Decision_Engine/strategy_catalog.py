@@ -25,7 +25,7 @@ def field_catalog(source):
     from Section_4_Features.features.wick_measurements import RETIRED_FIELDS
     names=[name for name in names if name not in RETIRED_FIELDS]
     for name in names:
-        add('feature.' + name, [r['features'].get(name) for r in sample if r.get('feature_valid') and not r['features'].get('measurement_gap')], group='Stored features')
+        add('feature.' + name, [r['features'].get(name) for r in sample if (r.get('feature_valid') and not r['features'].get('measurement_gap')) or name in r.get('feature_certified_fields',[])], group='Stored features')
     for name in ('open', 'high', 'low', 'close', 'volume'):
         add('price.' + name, [r.get(name) for r in sample], group='Candle prices')
     for name in sorted(analyzer.DI_FIELDS):
