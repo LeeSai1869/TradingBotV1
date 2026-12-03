@@ -1,0 +1,82 @@
+{
+  "log": {
+    "confirmed_bearish_troughs": 955,
+    "forward_windows": {
+      "15min": {
+        "samples": 955,
+        "positive_fraction": 0.4282722513089005,
+        "median_return_pct": 0.0,
+        "median_worst_low_pct": -0.29940119760478723,
+        "median_best_high_pct": 0.30333670374114163
+      },
+      "30min": {
+        "samples": 955,
+        "positive_fraction": 0.4387434554973822,
+        "median_return_pct": -0.06325110689436864,
+        "median_worst_low_pct": -0.46697798532355783,
+        "median_best_high_pct": 0.43859649122806044
+      },
+      "60min": {
+        "samples": 955,
+        "positive_fraction": 0.450261780104712,
+        "median_return_pct": -0.08802816901408717,
+        "median_worst_low_pct": -0.6849315068493067,
+        "median_best_high_pct": 0.6129597197898518
+      }
+    }
+  },
+  "balance": {
+    "confirmed_bearish_troughs": 955,
+    "forward_windows": {
+      "15min": {
+        "samples": 955,
+        "positive_fraction": 0.4282722513089005,
+        "median_return_pct": 0.0,
+        "median_worst_low_pct": -0.29940119760478723,
+        "median_best_high_pct": 0.30333670374114163
+      },
+      "30min": {
+        "samples": 955,
+        "positive_fraction": 0.4387434554973822,
+        "median_return_pct": -0.06325110689436864,
+        "median_worst_low_pct": -0.46697798532355783,
+        "median_best_high_pct": 0.43859649122806044
+      },
+      "60min": {
+        "samples": 955,
+        "positive_fraction": 0.450261780104712,
+        "median_return_pct": -0.08802816901408717,
+        "median_worst_low_pct": -0.6849315068493067,
+        "median_best_high_pct": 0.6129597197898518
+      }
+    }
+  },
+  "weighted": {
+    "confirmed_bearish_troughs": 1254,
+    "forward_windows": {
+      "15min": {
+        "samples": 1254,
+        "positive_fraction": 0.44976076555023925,
+        "median_return_pct": 0.0,
+        "median_worst_low_pct": -0.29484093560925295,
+        "median_best_high_pct": 0.29717689311051787
+      },
+      "30min": {
+        "samples": 1254,
+        "positive_fraction": 0.4473684210526316,
+        "median_return_pct": -0.06056990743185664,
+        "median_worst_low_pct": -0.46697798532355783,
+        "median_best_high_pct": 0.43293448247008204
+      },
+      "60min": {
+        "samples": 1254,
+        "positive_fraction": 0.46570972886762363,
+        "median_return_pct": -0.06161579156171437,
+        "median_worst_low_pct": -0.6743744216631486,
+        "median_best_high_pct": 0.6317735845982719
+      }
+    }
+  },
+  "log_and_balance_same_trough_confirmations": true,
+  "method": "Descriptive overlapping samples: negative local trough, confirmed on first rising close after decline (flats ignored); next-candle-open reference; raw future OHLC returns, no fees/slippage/exits/portfolio simulation. No thresholds optimized."
+}
