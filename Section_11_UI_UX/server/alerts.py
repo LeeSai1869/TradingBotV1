@@ -163,13 +163,33 @@ def delete(owner,key):
     finally: conn.close()
 
 
+def delivery_block_reason(conn,owner,event):
+    """Revalidate queued alarms; history stays intact and cursors still advance."""
+    rule=conn.execute('SELECT revision,created,spec FROM rules WHERE owner=? AND id=?',
+                      (owner,event.get('rule_id'))).fetchone()
+    if not rule:return 'Alert deleted'
+    revision=event.get('rule_revision')
+    if revision is not None and revision!=rule['revision']:return 'Alert edited'
+    if revision is None and event.get('created',0)<rule['created']:return 'Alert edited'
+    if str(event.get('rule_id','')).startswith('auto:') and not json.loads(rule['spec']).get('enabled'):
+        return 'Signal subscription disabled'
+    # Delayed calculations must not turn an old closed-candle signal into a
+    # fresh alarm merely by stamping its queue insertion time as "now".
+    stamp=event.get('created',0)
+    if event.get('mode')!='live':
+        signal=notification_payload.number((event.get('details') or {}).get('signal_ms'))
+        if signal is not None:stamp=min(stamp,signal)
+    if time.time()*1000-stamp>300000:return 'Signal older than five minutes'
+    return None
+
+
 def events(owner,after,*,history_before=None,history_limit=20,history_since=None,history_until=None,history_source='all'):
     conn=open_db()
     try:
         row=conn.execute('SELECT spec FROM signal_preferences WHERE owner=?',(owner,)).fetchone()
         prefs=dict(SIGNAL_DEFAULTS)|(json.loads(row[0]) if row else {})
         def packet(row):
-            event=json.loads(row['packet'])|{'seq':row['seq'],'source':'signal' if row['rule_id'].startswith('auto:') else 'custom'}
+            event=json.loads(row['packet'])|{'seq':row['seq'],'rule_id':row['rule_id'],'source':'signal' if row['rule_id'].startswith('auto:') else 'custom'}
             timeframe=prefs.get('timeframes',{}).get(event['interval'],{})
             coin=prefs.get('coins',{}).get(event['symbol'],{})
             desktop=prefs['notify'] and timeframe.get('desktop',True) and coin.get('desktop',True)
@@ -180,6 +200,11 @@ def events(owner,after,*,history_before=None,history_limit=20,history_since=None
             event['mobile']=mobile
             event['app']=prefs['app'] and desktop
             event['notify']=event.get('notify',False) and desktop
+            if after is not None:
+                reason=delivery_block_reason(conn,owner,event)
+                event['delivery_eligible']=reason is None
+                if reason:
+                    event.update(mobile=False,app=False,notify=False,sound='none',delivery_block_reason=reason)
             return event
         latest=conn.execute('SELECT COALESCE(MAX(seq),0) FROM events WHERE owner=?',(owner,)).fetchone()[0]
         if after is None:
@@ -251,7 +276,7 @@ def evaluate_live(rule,spec):
                     status='Watching live price'
                     if fired:
                         message=condition_message(spec,value,target,live=True)
-                        event={'details':notification_payload.details(bar),'name':spec['name'],'message':message,'symbol':symbol,'interval':iv,'field':spec['field'],'value':value,'target':target,'bar_time':bar['open_time'],'sound':spec['sound'],'notify':spec['notify'],'created':int(time.time()*1000),'mode':'live'}
+                        event={'rule_revision':rule['revision'],'details':notification_payload.details(bar),'name':spec['name'],'message':message,'symbol':symbol,'interval':iv,'field':spec['field'],'value':value,'target':target,'bar_time':bar['open_time'],'sound':spec['sound'],'notify':spec['notify'],'created':int(time.time()*1000),'mode':'live'}
                         inserted=conn.execute('INSERT OR IGNORE INTO events(owner,rule_id,epoch,bar_time,created,packet) VALUES(?,?,?,?,?,?)',(rule['owner'],rule['id'],version,bar['open_time'],event['created'],json.dumps(event))).rowcount
                         status='Triggered' if inserted else 'Already triggered on this candle'
                         if inserted and spec['repeat']=='once': spec['enabled']=False
@@ -317,7 +342,7 @@ def evaluate_rule(rule,details_cache=None):
                             exact=page['bars'][-1] if page['bars'] else None
                             if exact and exact['open_time']==bar['open_time']:context=exact.get('signal_context')
                         cache[key]=notification_payload.details(bar,side,context)
-                    updates.append({'details':cache[key],'name':spec['name'],'message':message,'symbol':symbol,'interval':iv,'field':spec['field'],'value':value,'target':target,'bar_time':bar['open_time'],'sound':spec['sound'],'notify':spec['notify'],'created':int(time.time()*1000),'mode':'closed'})
+                    updates.append({'rule_revision':rule['revision'],'details':cache[key],'name':spec['name'],'message':message,'symbol':symbol,'interval':iv,'field':spec['field'],'value':value,'target':target,'bar_time':bar['open_time'],'sound':spec['sound'],'notify':spec['notify'],'created':int(time.time()*1000),'mode':'closed'})
                     status='Triggered'
                     if spec['repeat']=='once': spec['enabled']=False; break
     # Release the reader guard before acquiring the writer lock: deletion takes

@@ -1,3 +1,4 @@
+import {desktopPermission,requestDesktopPermission,sendDesktopNotification} from './desktop_notifications.js';
 // Alert configuration is per account; evaluation happens in the local backend.
 import {notificationCard,notificationView,TOAST_LIFETIME_MS} from '../../web_root/notification_view.js';
 import {formatValue} from '../../web_root/value_format.js';
@@ -15,6 +16,8 @@ function soundPreference(){try{localStorage.setItem(`alerts.enabled.${window.App
 let mobileConfigPromise;
 function mobileConfig(){return mobileConfigPromise??=request('/api/mobile/config').catch(error=>{mobileConfigPromise=null;throw error;});}
 let editing=null, saving=false, feedError=null;
+let nativePermission='checking';
+async function refreshDesktopPermission(){try{nativePermission=await desktopPermission();}catch(error){nativePermission='unavailable';desktopError(error);}updateDeliveryStatus();}
 const recent=[];
 const soundQueue=[];let soundBusy=false;
 function el(tag,text,parent,className) {
@@ -85,15 +88,15 @@ function desktopError(error){
     if(deliveryFeedback){deliveryFeedback.textContent=String(error.message||error);deliveryFeedback.hidden=false;}
 }
 async function allowDesktopNotifications(){
-    if(!('Notification' in window))throw new Error('Desktop notifications are unavailable. Update the Trading Indicator desktop app or use a supported browser.');
-    const result=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+    const result=await requestDesktopPermission();
+    nativePermission=result;
     updateDeliveryStatus();
     if(result!=='granted')throw new Error(`Desktop notifications ${result}. Allow Trading Indicator in macOS System Settings → Notifications, or allow notifications in your browser site settings.`);
 }
 function receive(event,deliver=true) {
     if(recent.some(row=>row.seq===event.seq))return;
     recent.push(event);if(recent.length>100)recent.shift();renderActivity();
-    if(!deliver)return;
+    if(!deliver||event.delivery_eligible===false)return;
     const view=notificationView(event);
     const open=()=>openEventChart(event);
     if(event.app!==false){
@@ -101,15 +104,7 @@ function receive(event,deliver=true) {
         while(document.querySelectorAll('#alert-toasts .alert-toast').length>5)document.querySelector('#alert-toasts .alert-toast').remove();
     }
     enqueueSound(event.sound);
-    if(event.notify&&'Notification' in window&&Notification.permission==='granted') {
-        const options={title:view.title,body:view.lines.join('\n')};
-        // Awaitable native delivery exposes IPC failures that the Web API polyfill hides.
-        if(window.__TAURI__?.core?.invoke){
-            void window.__TAURI__.core.invoke('plugin:notification|notify',{options}).catch(desktopError);
-        }else{
-            try {const notice=new Notification(view.title,{body:options.body,tag:`stored-alert-${event.seq}`});notice.onclick=()=>{notice.close?.();open();};notice.onerror=()=>desktopError(new Error('Desktop notification failed. Check browser and system notification settings.'));setTimeout(()=>notice.close?.(),TOAST_LIFETIME_MS);}catch(error){desktopError(error);}
-        }
-    }
+    if(event.notify)void sendDesktopNotification(view,event,open,TOAST_LIFETIME_MS).catch(desktopError);
 }
 
 async function refresh(){if(notificationPanel?.marker.isConnected)await renderNotificationSettings(notificationPanel.parent);}
@@ -327,17 +322,18 @@ export function mount() {
     });
     watchAlertFeed(feed);
     deliveryButton=open;
-    window.addEventListener('focus',updateDeliveryStatus);
+    window.addEventListener('focus',()=>void refreshDesktopPermission());
+    void refreshDesktopPermission();
     void getSignalPreferences().then(updateDeliveryStatus).catch(desktopError);
 }
 
 function updateDeliveryStatus(){
     if(!deliveryButton)return;
     const ready=audio?.state==='running';
-    const permission=globalThis.Notification?.permission||'unavailable';
+    const permission=window.__TAURI__?.core?.invoke?nativePermission:globalThis.Notification?.permission||'unavailable';
     deliveryButton.textContent='Alerts';
     deliveryButton.setAttribute('aria-label','Alerts');
-    for(const node of document.querySelectorAll('[data-delivery-status]'))node.textContent=node.dataset.audio==='true'?`Sound: ${!soundEnabled?'off':ready?(volume===0?'volume is 0':'ready'):'blocked — click Enable sound or interact with the app'}`:`Desktop permission: ${globalThis.Notification?.permission||'unavailable'}`;
+    for(const node of document.querySelectorAll('[data-delivery-status]'))node.textContent=node.dataset.audio==='true'?`Sound: ${!soundEnabled?'off':ready?(volume===0?'volume is 0':'ready'):'blocked — click Enable sound or interact with the app'}`:`Desktop permission: ${permission}`;
     deliveryButton.title=`Create, edit and review alert history. Automatic monitoring: ${signalPrefs?.enabled?'on':'off'} · Live feed: ${feedError?'retrying — '+feedError.message:'connected'} · Notifications: ${permission}`;
 }
 export async function getSignalPreferences(){return signalPrefs=await request('/api/alerts/signals');}

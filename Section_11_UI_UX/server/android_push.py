@@ -91,7 +91,7 @@ def deliver_once():
         if budget<=0:break
         if device['owner'] not in auth.users():continue
         cursor=device['cursor'];failures=0;retry=0;message='';gone=False
-        for event in alerts.events(device['owner'],cursor)['events'][:20]:
+        for event in alerts.events(device['owner'],cursor)['events']:
             if not device['enabled'] or not event.get('mobile') or time.time()*1000-event['created']>300000:cursor=event['seq'];continue
             if budget<=0:break
             budget-=1
@@ -100,6 +100,11 @@ def deliver_once():
                 try:current=check.execute('SELECT 1 FROM android_devices WHERE id=? AND owner=? AND token=? AND cursor=? AND enabled=1',(device['id'],device['owner'],device['token'],device['cursor'])).fetchone()
                 finally:check.close()
                 if not current:break
+                latest=alerts.open_db()
+                try:blocked=alerts.delivery_block_reason(latest,device['owner'],event)
+                finally:latest.close()
+                if blocked:
+                    cursor=event['seq'];continue
                 send(device['token'],event,device['owner'],bool(device['sound']),cfg);cursor=event['seq']
             except Exception as error:
                 response=getattr(error,'response',None);code=getattr(response,'status_code',None)

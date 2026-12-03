@@ -39,3 +39,25 @@ report `Evaluation error: TypeError`. Installing the corrected reader names and
 restarting the chart backend restores evaluation without deleting rules,
 subscriptions, device registrations or saved event cursors. The runner service
 and native desktop bundle do not need rebuilding for this fix.
+
+## Queued events after edits/deletion
+
+Live delivery checks that the generating rule still exists, that its revision
+matches (legacy events compare creation time), and that a closed-candle signal
+is no more than five minutes old by its actual signal time. One-shot rules are
+still eligible after firing; deleting/editing them cancels queued alarms. Old
+history is preserved and its cursor advances without sound/banner/push. Push
+senders recheck immediately before submitting to the provider, and skip up to
+100 obsolete entries per bounded pass without spending the ten-send budget.
+An already submitted OS/provider notification cannot be recalled by this check.
+
+Native desktop permission now comes from the Tauri notification plugin; a
+WebView's browser Notification permission does not gate native banners. Denial
+or IPC failures are visible in the Alerts status area. Enable desktop
+notifications from the explicit Alerts settings button when permission is not
+already granted. Quit/reopen the chart app to load updated JavaScript. The
+installed shell must already contain the notification plugin/capabilities.
+
+`newest_custom_rules`, `latest_event_samples`, and each device's
+`next_batch_delivery` help separate generation, current text, queued cancellation
+and actual delivery. Diagnostics do not send a test alarm or modify settings.
