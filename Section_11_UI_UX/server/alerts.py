@@ -306,9 +306,13 @@ def evaluate_rule(rule,details_cache=None):
             # Skip pre-creation history without scanning years of a new coin's backfill.
             start=max(cursor,created-2*INTERVAL_MS[iv])
             bars=db.read_state_after(symbol,iv,start,200)
+            from Section_1_Global_Core.memory_storage.Storage import ema_reads
+            needs_ema=any(field and field.removeprefix('features.') in ema_reads.FIELDS for field in (spec['field'],spec.get('target_field')))
+            if needs_ema:
+                ema_reads.overlay(symbol,iv,bars)
             previous=None
             if bars and spec['operator'].startswith('crosses_'):
-                prior=db.read_state_page(symbol,iv,1,before=bars[0]['open_time'])['bars']
+                prior=db.read_state_page(symbol,iv,1,before=bars[0]['open_time'],resolve_emas=needs_ema)['bars']
                 previous=prior[-1] if prior else None
             for bar in bars:
                 if bar['client']['close_time']<created:

@@ -82,7 +82,20 @@ class StrategyMemory(unittest.TestCase):
         self.assertIsNotNone(memory.value(40,'feature.rsi')[0])
         self.assertIsNone(memory.value(41,'feature.rsi')[0])
         self.assertIsNone(memory.value(41,'di.abs_spread')[0])
-        self.assertIsNotNone(memory.value(41,'feature.ema50')[0])
+        self.assertIsNone(memory.value(41,'feature.ema50')[0]) # Fewer than 50 closes.
+        self.assertIsNotNone(memory.value(50,'feature.ema50')[0])
+
+    def test_ema_is_available_during_broad_repair_without_certifying_other_inputs(self):
+        self.selective_job(['ema50','rsi','measurement_version','measurement_config_id'],through=-1)
+        s=m.load('BTCUSDT','1m',fields=['feature.ema50','feature.rsi'],now_ms=10**9)
+        memory=a.Memory(s)
+        self.assertFalse(s['candles'][-1]['feature_valid'])
+        self.assertIsNotNone(memory.value(60,'feature.ema50')[0])
+        self.assertIsNone(memory.value(60,'feature.rsi')[0])
+        self.assertIsNone(memory.value(10,'feature.ema50')[0])
+        reference=__import__('Section_4_Features.execution.engine',fromlist=['Engine']).Engine('BTCUSDT','1m')
+        for client in self.clients:expected=reference.step(client)
+        self.assertEqual(memory.value(64,'feature.ema50')[0],expected['ema50'])
 
     def test_unknown_generation_without_selective_job_stays_blocked(self):
         c=features_store.open_db()

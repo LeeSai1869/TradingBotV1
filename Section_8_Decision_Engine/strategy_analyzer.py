@@ -200,7 +200,9 @@ class Memory:
         elif parts[0] == 'adcn':
             value = row.get('adcn',{}).get(parts[1])
         elif parts[0] in ('feature', 'di', 'event'):
-            if not row.get('feature_valid') or row['features'].get('measurement_gap'):
+            from Section_1_Global_Core.memory_storage.Storage.ema_reads import FIELDS as EMA_FIELDS
+            certified=parts[0]=='feature' and parts[1] in EMA_FIELDS and parts[1] in row.get('feature_certified_fields',[])
+            if not certified and (not row.get('feature_valid') or row['features'].get('measurement_gap')):
                 return None, 'INVALID_FEATURE_CANDLE'
             if parts[0] == 'feature':
                 value = row['features'].get(parts[1])

@@ -152,10 +152,18 @@ def load(symbol,frame,*,fields=None,since=None,until=None,limit=None,center=None
                     projected=[dict(open_time=values[0],**dict(zip(feature_fields,values[8:8+len(feature_fields)]))) for values in batch]
                     features_store.mask_replays(c,symbol,frame,projected)
                 finally:c.rollback()
+            from Section_1_Global_Core.memory_storage.Storage import ema_reads
+            ema_fields=set(feature_fields)&ema_reads.FIELDS
+            with data_policy.snapshot_guard(timeout=1):
+                if version(c,symbol,frame)!=v:raise ValueError('Memory generation changed during the read; refresh and retry')
+                ema_values=ema_reads.project(symbol,frame,[r[0] for r in batch]) if ema_fields else {}
             for values,f in zip(batch,projected):
                 f.pop('open_time')
                 valid=compatible and values[0]<=feature_cap and values[7]==3 and f.get('measurement_version')=='shared-v1' and bool(f.get('measurement_config_id'))
                 row=dict(zip(('open_time','close_time','open','high','low','close','volume'),values[:7]))
+                if values[0] in ema_values:
+                    f.update({k:ema_values[values[0]][k] for k in ema_fields})
+                    row['feature_certified_fields']=sorted(ema_fields)
                 row.update(features=f,feature_valid=valid,adcn=dict(zip(adcn_fields,values[8+len(feature_fields):])),context={})
                 rows.append(row)
                 if include_pivots and valid and f.get('structure_events_version')=='structure-events-v1' and f.get('structure_event_status')=='READY':
