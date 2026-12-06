@@ -7,9 +7,19 @@ import * as admin from "./admin_controls.js";
 import {normalizeMomentum,SOUNDS} from '../../overlays/markers/preferences.js';
 import {renderNotificationSettings,renderSoundSettings,renderCoinDelivery} from '../alerts/index.js';
 import {renderAdcnMemory} from './adcn.js';
-import {normalizeSessionBreaks,ZONES} from '../../overlays/session_breaks/preferences.js';
+import {normalizeSessionBreaks,ZONES,SESSIONS} from '../../overlays/session_breaks/preferences.js';
 import {normalizeCandleStyle} from './candle_style.js';
+import {ChartPreferences} from './chart_preferences.js';
 export const name = "settings";
+let preferences,scope='';
+function persist(value){preferences.write(window.DataCache.symbol,window.DataCache.timeframe,value);}
+function restoreChart(){
+    const {symbol,timeframe}=window.DataCache;
+    if(!symbol||!timeframe)return;
+    const next=JSON.stringify([symbol,timeframe]);if(next===scope)return;scope=next;
+    if(dialog?.open)dialog.close();
+    saved=validated(preferences.read(symbol,timeframe));apply();
+}
 const STORAGE = "tradingbot.chart-settings.v1";
 const PERIODS = [7, 25, 50, 100, 200, 300];
 const defaults = { candles: true, markers: true, ema: true };
@@ -19,7 +29,7 @@ let section = "general", item = "Chart", registry = null, registryError = "";
 const selectedCoins = new Set();
 const sections = {
     general: ["Chart", "Account"], inputs: ["Overview"],
-    features: [ "ADCN Memory", "EMA", "WMA", "RSI", "ADX", "DI", "ATR", "Volume", "Volume Profile", "VWAP", "Market Structure", "Support / Resistance", "FVG", "Order Blocks", "Liquidity", "Confidence", "Opportunity", "Momentum Indicator"],
+    features: [ ...Object.values(SESSIONS).map(session=>session.label), "ADCN Memory", "EMA", "WMA", "RSI", "ADX", "DI", "ATR", "Volume", "Volume Profile", "VWAP", "Market Structure", "Support / Resistance", "FVG", "Order Blocks", "Liquidity", "Confidence", "Opportunity", "Momentum Indicator"],
     notifications:["Delivery"], sounds:["Audio"], hud: ["Comparison"], candles: ["Display"], timeframes: ["Downloads"],
     coins: ["Approved", "Inactive", "Disapproved", "Ineligible", "Pending", "Staged"],
 };
@@ -59,7 +69,7 @@ function apply() {
 
 function changeDisplayedFeature(feature,action){
     const next=changeFeature(saved,feature,action);
-    try{localStorage.setItem(STORAGE,JSON.stringify(next));}
+    try{persist(next);}
     catch{window.alert('Could not save chart feature preferences in this browser.');return;}
     saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));
     requestAnimationFrame(()=>{
@@ -91,6 +101,24 @@ function reserved(label, explanation) {
     note(explanation);
 }
 function renderFeature() {
+    const session=Object.entries(SESSIONS).find(([,definition])=>definition.label===item);
+    if(session){
+        const [id,definition]=session,state=draft.sessionBreaks.sessions[id];
+        for(const [key,label,type] of [['visible','Display','checkbox'],['color','Separator color','color'],['width','Separator width','select'],['style','Separator line style','select']]){
+            const row=el('label',label+' ',content,'settings-row'),input=el(type==='select'?'select':'input','',row);input.setAttribute('aria-label',`${item} ${label}`);
+            if(type==='select')for(const [value,text] of (key==='width'?[[1,'1 px'],[2,'2 px'],[3,'3 px'],[4,'4 px']]:[['solid','Solid'],['dotted','Dotted'],['dashed','Dashed']])){const option=el('option',text,input);option.value=value;}
+            else input.type=type;
+            if(type==='checkbox')input.checked=state[key];else input.value=state[key];
+            input.onchange=()=>{state[key]=type==='checkbox'?input.checked:key==='width'?Number(input.value):input.value;};
+        }
+        if(id==='daily'){
+            const row=el('label','Session timezone ',content,'settings-row'),zone=el('select','',row);zone.setAttribute('aria-label','Session timezone');
+            for(const tz of ZONES){const option=el('option',tz,zone);option.value=tz;}zone.value=draft.sessionBreaks.timezone;zone.onchange=()=>draft.sessionBreaks.timezone=zone.value;
+        }
+        note(id==='daily'?'Marks each new calendar day.':`${definition.timezone} · ${String(definition.start/60).padStart(2,'0')}:00–${definition.end/60}:00 local time. Opening and closing separators follow daylight saving automatically. Crypto trades continuously, including weekends; these are reference sessions.`);
+        note('Separators appear across all chart panes on intraday timeframes. Each session keeps its own display and line properties.');return;
+    }
+
     if(item==='ADCN Memory'){void renderAdcnMemory(content);return;}
     if(featureTab==='Data'&&!['Liquidity','Confidence','Opportunity'].includes(item))featureTab='Display';
     if(item==='Confidence'&&featureTab==='Style')featureTab='Display';
@@ -368,18 +396,12 @@ function render() {
     content.replaceChildren();
     el("div", `${titles[section]} / ${item}`, content, "settings-breadcrumb");
     el("h3", item === "Chart" ? "Chart preferences" : item, content);
+    note(`Chart: ${window.DataCache.symbol} · ${window.DataCache.timeframe}`);
     if (section === "general" && item === "Account") {
         admin.account(content, render);
     } else if (section === "general") {
         toggle("Show BUY / SELL markers", "markers");
-        const enabledRow=el('label','Daily session breaks ',content,'settings-row');
-        const enabled=el('input','',enabledRow);enabled.type='checkbox';enabled.checked=draft.sessionBreaks.enabled;enabled.setAttribute('aria-label','Daily session breaks');
-        enabled.onchange=()=>draft.sessionBreaks.enabled=enabled.checked;
-        const zoneRow=el('label','Session timezone ',content,'settings-row'),zone=el('select','',zoneRow);zone.setAttribute('aria-label','Session timezone');
-        for(const tz of ZONES){const option=el('option',tz,zone);option.value=tz;}zone.value=draft.sessionBreaks.timezone;zone.onchange=()=>draft.sessionBreaks.timezone=zone.value;
-        const colorRow=el('label','Session separator color ',content,'settings-row'),color=el('input','',colorRow);color.type='color';color.value=draft.sessionBreaks.color;color.setAttribute('aria-label','Session separator color');color.onchange=()=>draft.sessionBreaks.color=color.value;
-        note('Session breaks mark each new calendar day on intraday charts. UTC is the default; crypto markets continue trading across these lines.');
-        note("Chart preferences apply when you choose Apply and are saved in this browser.");
+        note("Display preferences are saved separately for each account, coin and timeframe in this browser. Apply saves this chart only.");
     } else if (section === "candles") {
         const nav=el('nav','',content,'settings-subtabs');
         for(const title of ['Display','Style']){const b=el('button',title,nav);b.setAttribute('aria-pressed',String(featureTab===title));b.onclick=()=>{featureTab=title;render();};}
@@ -467,6 +489,8 @@ export async function mount() {
             ema: window.Composer.config.display?.ema50 !== false,
         });
     } catch { saved = validated(defaults); }
+    preferences=new ChartPreferences(localStorage,window.AppSession.username,saved);
+    restoreChart();window.DataCache.subscribe(restoreChart);
     apply();
     const gear = el("button", "", document.getElementById("toolbar"));
     const accountButton = el("button", window.AppSession.username, document.getElementById("toolbar"));
@@ -511,7 +535,7 @@ export async function mount() {
             message.textContent='RSI levels must be between 0 and 100, with lower below upper.';return;
         }
         const next = validated(draft);
-        try { localStorage.setItem(STORAGE, JSON.stringify(next)); }
+        try { persist(next); }
         catch { message.textContent = "Could not save preferences in this browser."; return; }
         saved = next; apply(); window.dispatchEvent(new Event("chart-settings-change")); dialog.close();
     };
@@ -532,17 +556,17 @@ export async function mount() {
         const feature=FEATURE_STYLES[event.detail.feature];if(!feature)return;
         for(const [key] of feature.outputs)saved.outputs[key].visible=event.detail.visible===true;
         delete saved.hiddenFeatures[event.detail.feature];
-        try{localStorage.setItem(STORAGE,JSON.stringify(saved));}catch{}
+        try{persist(saved);}catch{}
         apply();window.dispatchEvent(new Event('chart-settings-change'));
     });
     window.addEventListener("hud-size-change", event => {
         saved.hud = normalizeHud({...saved.hud,size:event.detail});
-        try {localStorage.setItem(STORAGE,JSON.stringify(saved));} catch {}
+        try {persist(saved);} catch {}
         apply();
     });
     window.addEventListener("hud-visibility-change", event => {
         saved.hud.visible = event.detail === true;
-        try {localStorage.setItem(STORAGE, JSON.stringify(saved));} catch {}
+        try {persist(saved);} catch {}
         apply(); window.dispatchEvent(new Event("chart-settings-change"));
     });
     window.addEventListener("open-hud-settings", () => {section="hud";item="Comparison";gear.click();});

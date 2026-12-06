@@ -53,8 +53,14 @@ async def exercise(base,library):
         popup=page.get_by_role('dialog',name='Drawing style');await popup.wait_for()
         await popup.get_by_role('button',name='Style',exact=True).click()
         await popup.get_by_label('Drawing width',exact=True).select_option('1')
+        await popup.get_by_label('Profile fill opacity',exact=True).fill('0.2')
         await popup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
         assert await group.locator('[data-profile-level=poc]').get_attribute('stroke-width')=='1'
+        opacities=await group.locator('[data-volume-side]').evaluate_all("nodes=>nodes.map(n=>+n.getAttribute('fill-opacity'))")
+        assert opacities and max(opacities)<=.2 and max(opacities)==.2
+        packet=await page.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())")
+        assert packet['drawings'][0]['profile']['fillOpacity']==.2
+        assert packet['drawings'][0]['layer']=='background'
         # Selection opens the toolbar; shortcuts should still work with it open.
         await page.mouse.click(chart['x']+x,chart['y']+y);await popup.wait_for()
         await page.keyboard.press('Meta+c');await page.keyboard.press('Meta+v');await settle(page)

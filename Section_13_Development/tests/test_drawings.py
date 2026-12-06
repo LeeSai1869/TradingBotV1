@@ -52,3 +52,10 @@ class DrawingTests(unittest.TestCase):
             self.assertEqual(routes.validate([{**drawing,'layer':layer}])[0]['layer'],layer)
         for layer in ('front',None,True):
             with self.assertRaises(ValueError):routes.validate([{**drawing,'layer':layer}])
+
+    def test_profile_opacity_is_persisted_and_rejects_invalid_values(self):
+        drawing={'type':'volume_profile','anchors':[{'time':1,'offset':0,'price':2},{'time':2,'offset':0,'price':3}], 'profile':{'fillOpacity':.25}, 'layer':'background'}
+        self.assertEqual(routes.validate([drawing])[0]['profile']['fillOpacity'],.25)
+        for invalid in (True,-1,1.1,float('nan'),'0.5'):
+            drawing['profile']['fillOpacity']=invalid
+            with self.assertRaises(ValueError):routes.validate([drawing])

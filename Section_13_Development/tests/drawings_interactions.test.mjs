@@ -200,6 +200,7 @@ test('saved layers survive edits and a selected drawing cannot block new placeme
     f.pointer('pointerdown',capture,150,250);f.pointer('pointerdown',capture,300,350);await f.settle();
     assert.equal(f.saved().length,2);
     assert.equal(f.saved()[1].type,'rectangle');
+    assert.equal(f.saved()[1].layer,'background');
     assert.equal(f.saved()[0].layer,'background');
 });
 
@@ -222,4 +223,18 @@ test('saved layers survive edits and a selected drawing cannot block new placeme
     f.key('c',{metaKey:true});
     assert.equal(JSON.parse(copied).format,'tradingbot-drawing-v1');
     assert.equal(JSON.parse(copied).drawing.type,'line');
+});
+
+test('all timeframe selection checks every box and individual edits leave all mode',async()=>{
+    const f=await fixture();
+    f.pointer('pointerdown',f.group().children[1],150,250);f.pointer('pointerup',f.svg,150,250);
+    const all=f.document.all().find(n=>n.getAttribute('aria-label')==='All timeframes');
+    const choices=f.document.all().filter(n=>n.getAttribute('aria-label')?.startsWith('Drawing timeframe '));
+    all.checked=true;all.onchange();assert.ok(choices.every(box=>box.checked));
+    f.button('Apply timeframes').onclick();await f.settle();assert.deepEqual(f.saved()[0].timeframes,[]);
+    f.pointer('pointerdown',f.group().children[1],150,250);f.pointer('pointerup',f.svg,150,250);
+    const reopened=f.document.all().filter(n=>n.getAttribute('aria-label')?.startsWith('Drawing timeframe '));
+    assert.ok(reopened.every(box=>box.checked));reopened[0].checked=false;reopened[0].onchange();
+    assert.equal(f.document.all().find(n=>n.getAttribute('aria-label')==='All timeframes').checked,false);
+    f.button('Apply timeframes').onclick();await f.settle();assert.equal(f.saved()[0].timeframes.length,14);
 });

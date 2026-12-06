@@ -43,6 +43,11 @@ async def exercise(base,library):
         await popup.get_by_label('Zone fill opacity',exact=True).fill('1')
         await popup.get_by_label('Zone border',exact=True).uncheck()
         await popup.get_by_role('button',name='Apply drawing',exact=True).click()
+        await page.mouse.click(chart['x']+x,chart['y']+y);await popup.wait_for()
+        await popup.get_by_role('button',name='Layers',exact=True).click()
+        assert await popup.get_by_label('Drawing layer',exact=True).input_value()=='background'
+        await popup.get_by_label('Drawing layer',exact=True).select_option('foreground')
+        await popup.get_by_role('button',name='Apply drawing layer',exact=True).click()
         foreground=await pixel();assert foreground==(255,0,255),(foreground,original)
         await page.mouse.move(chart['x']+x,chart['y']+y);await settle(page)
         assert await page.evaluate("([x,y])=>!document.elementFromPoint(x,y).closest('#drawing-overlay')",[chart['x']+x,chart['y']+y]),'selected drawing must preserve hover crosshair'
@@ -74,7 +79,9 @@ async def exercise(base,library):
         labels=await page.locator('#drawing-overlay g[data-type=retracement] text').evaluate_all("nodes=>nodes.map(n=>({anchor:n.getAttribute('text-anchor'),x:+n.getAttribute('x')}))")
         assert labels and all(label['anchor']=='end' for label in labels)
         await page.get_by_role('button',name='Open settings',exact=True).click()
-        await page.get_by_label('Daily session breaks',exact=True).check()
+        await page.get_by_role('tab',name='Features',exact=True).click()
+        await page.get_by_role('button',name='Daily separator',exact=True).click()
+        await page.get_by_label('Daily separator Display',exact=True).check()
         assert await page.get_by_label('Session timezone',exact=True).input_value()=='UTC'
         await page.locator('.settings-apply').click()
         await page.wait_for_function("document.querySelectorAll('#session-break-lines line').length>0")

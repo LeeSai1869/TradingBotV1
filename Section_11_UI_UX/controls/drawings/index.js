@@ -173,17 +173,17 @@ function render(){
             const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),packet=index<0?null:profileFor(d);
             group.setAttribute('data-profile-status',packet?.status||'loading');
             if(packet?.status==='ready'){
-                const max=Math.max(...packet.bins.map(bin=>bin.volume));
+                const max=Math.max(...packet.bins.map(bin=>bin.volume)),fillOpacity=d.profile?.fillOpacity??.65;
                 const top=getSeries().priceToCoordinate(packet.bins.at(-1).high),bottom=getSeries().priceToCoordinate(packet.bins[0].low);
                 if(top==null||bottom==null)return;
                 if(hit)hitRegions.push({index,rect:[left,top,right,bottom]});
-                node('rect',{x:left,y:top,width:right-left,height:bottom-top,fill:color,'fill-opacity':.04,'pointer-events':'none'},group);
+                node('rect',{x:left,y:top,width:right-left,height:bottom-top,fill:color,'fill-opacity':fillOpacity*.06,'pointer-events':'none'},group);
                 for(const bin of packet.bins){
                     const y=getSeries().priceToCoordinate(bin.high),low=getSeries().priceToCoordinate(bin.low);if(y==null||low==null)continue;
                     const rowWidth=(right-left)*.45*bin.volume/max;
                     const up=Number.isFinite(bin.up_volume)&&bin.volume>0?rowWidth*bin.up_volume/bin.volume:rowWidth/2;
-                    node('rect',{x:left,y,width:up,height:Math.max(1,low-y),fill:'#26a69a','fill-opacity':bin.value_area?.65:.35,'pointer-events':'none','data-volume-side':'up'},group);
-                    node('rect',{x:left+up,y,width:Math.max(0,rowWidth-up),height:Math.max(1,low-y),fill:'#ef5350','fill-opacity':bin.value_area?.65:.35,'pointer-events':'none','data-volume-side':'down'},group);
+                    node('rect',{x:left,y,width:up,height:Math.max(1,low-y),fill:'#26a69a','fill-opacity':fillOpacity*(bin.value_area?1:7/13),'pointer-events':'none','data-volume-side':'up'},group);
+                    node('rect',{x:left+up,y,width:Math.max(0,rowWidth-up),height:Math.max(1,low-y),fill:'#ef5350','fill-opacity':fillOpacity*(bin.value_area?1:7/13),'pointer-events':'none','data-volume-side':'down'},group);
                 }
                 segment({x:left,y:top},{x:left,y:bottom});segment({x:right,y:top},{x:right,y:bottom});
                 for(const [key,label] of [['poc','POC'],['va_high','VAH'],['va_low','VAL']]){
@@ -327,7 +327,7 @@ function edit(){
     const color=input(styling,'Drawing color','color',style.color||'#58b9ff');
     const width=input(styling,'Drawing width','select',style.width||2,[1,2,3,4].map(n=>[n,n+' px']));
     const pattern=input(styling,'Drawing line style','select',style.pattern||'solid',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']]);
-    const opacity=drawing.type==='rectangle'?input(styling,'Zone fill opacity','range',style.fillOpacity??.1):null;
+    const opacity=['rectangle','volume_profile'].includes(drawing.type)?input(styling,drawing.type==='rectangle'?'Zone fill opacity':'Profile fill opacity','range',drawing.type==='rectangle'?(style.fillOpacity??.1):(drawing.profile?.fillOpacity??.65)):null;
     if(opacity){opacity.min=0;opacity.max=1;opacity.step=.05;}
     const bins=drawing.type==='volume_profile'?input(styling,'Profile price bins','number',drawing.profile?.bins||48):null;
     const valueArea=drawing.type==='volume_profile'?input(styling,'Value area percent','number',drawing.profile?.valueArea||70):null;
@@ -347,9 +347,10 @@ function edit(){
     const all=input(timeframeMenu,'All timeframes','checkbox',!drawing.timeframes?.length);
     const frames=document.createElement('div');frames.className='drawing-timeframes';timeframeMenu.append(frames);
     const choices=INTERVALS.map(tf=>{
-        const row=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.value=tf;box.checked=drawing.timeframes?.includes(tf)||false;box.setAttribute('aria-label',`Drawing timeframe ${tf}`);row.append(box,tf);frames.append(row);return box;
+        const row=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.value=tf;box.checked=all.checked||drawing.timeframes?.includes(tf)||false;box.setAttribute('aria-label',`Drawing timeframe ${tf}`);row.append(box,tf);frames.append(row);return box;
     });
-    const sync=()=>{choices.forEach(box=>box.disabled=all.checked);};all.onchange=sync;sync();
+    all.onchange=()=>{choices.forEach(box=>{box.checked=all.checked;});};
+    for(const box of choices)box.onchange=()=>{all.checked=choices.every(choice=>choice.checked);};
     const status=document.createElement('p');status.setAttribute('role','status');status.hidden=true;form.append(status);
     function explain(text){status.textContent=text;status.hidden=false;}
     function apply(){
@@ -357,7 +358,7 @@ function edit(){
         const timeframes=all.checked?[]:choices.filter(box=>box.checked).map(box=>box.value);
         if(!all.checked&&!timeframes.length){explain('Choose at least one timeframe.');return;}
         if(bins&&(!Number.isInteger(Number(bins.value))||Number(bins.value)<8||Number(bins.value)>200||!Number.isInteger(Number(valueArea.value))||Number(valueArea.value)<1||Number(valueArea.value)>100)){explain('Choose 8–200 bins and a value area from 1–100%.');return;}
-        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value),showLabels:profileLabels.checked};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
+        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value),showLabels:profileLabels.checked,fillOpacity:Number(opacity.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
         drawing.locked=locked.checked;drawing.timeframes=timeframes;drawing.layer=layer.value;
         void store();popup.close();schedule();
     }
@@ -419,7 +420,7 @@ export function mount(instance){
             if(state.error)return;
             event.preventDefault();event.stopPropagation();
             const a=anchor(p.x,p.y,select.value==='volume_profile');if(!a){feedback('No candle coordinates available yet. Wait for the chart to load.');return;}draft.push(a);
-            if(draft.length===TOOLS[select.value]){remember();drawings.push({type:select.value,anchors:draft,style:{color:'#58b9ff',width:2,pattern:'solid',fillOpacity:.1},locked:false,timeframes:[window.DataCache.timeframe]});selected=drawings.length-1;store();mode();}
+            if(draft.length===TOOLS[select.value]){remember();drawings.push({type:select.value,anchors:draft,style:{color:'#58b9ff',width:2,pattern:'solid',fillOpacity:.1},layer:'background',locked:false,timeframes:[window.DataCache.timeframe]});selected=drawings.length-1;store();mode();}
             schedule();return;
         }
         const target=event.target.closest('[data-drawing]');
