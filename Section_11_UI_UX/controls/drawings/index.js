@@ -183,8 +183,13 @@ function render(){
         else if(d.type==='rectangle'){
             if(hit)hitRegions.push({index,rect:[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)]});
             const corners=[a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}];
-            node('rect',{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y),fill:color,'fill-opacity':style.fillOpacity??.1,'pointer-events':hit&&index===selected?'all':'none',class:hit?'drawing-body':''},group);
-            corners.forEach((p,i)=>segment(p,corners[(i+1)%4]));
+            node('rect',{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y),fill:style.fillEnabled===false?'none':(style.fillColor||color),'fill-opacity':style.fillOpacity??.1,'pointer-events':hit&&index===selected?'all':'none',class:hit?'drawing-body':''},group);
+            if(style.borderEnabled!==false)corners.forEach((p,i)=>segment(p,corners[(i+1)%4]));
+            if(style.midpoint){
+                const y=getSeries().priceToCoordinate((a.price+b.price)/2);
+                stroke({x:Math.min(a.x,b.x),y},{x:Math.max(a.x,b.x),y},group,color,false,{width:style.width||2,pattern:'dashed'});
+                node('text',{x:Math.min(a.x,b.x)+4,y:y-4,fill:color,'font-size':10,'pointer-events':'none'},group,'50%');
+            }
         }else{
             for(let i=1;i<points.length;i++){stroke(points[i-1],points[i],group,'#718096');if(hit){stroke(points[i-1],points[i],group,color,true);hitRegions.push({index,a:points[i-1],b:points[i]});}}
             const left=Math.min(...points.map(p=>p.x)), right=Math.max(...points.map(p=>p.x))+(d.type==='extension'?120:0);
@@ -244,6 +249,12 @@ function edit(){
     const bins=drawing.type==='volume_profile'?input('Profile price bins','number',drawing.profile?.bins||48):null;
     const valueArea=drawing.type==='volume_profile'?input('Value area percent','number',drawing.profile?.valueArea||70):null;
     if(bins){bins.min=8;bins.max=200;bins.step=1;valueArea.min=1;valueArea.max=100;valueArea.step=1;}
+    const zone=drawing.type==='rectangle';
+    const fill=zone?input('Zone fill','checkbox',style.fillEnabled!==false):null;
+    const fillColor=zone?input('Fill color','color',style.fillColor||style.color||'#58b9ff'):null;
+    const border=zone?input('Zone border','checkbox',style.borderEnabled!==false):null;
+    const midpoint=zone?input('50% midpoint line','checkbox',style.midpoint===true):null;
+    if(zone){const syncFill=()=>{opacity.disabled=!fill.checked;fillColor.disabled=!fill.checked;};fill.onchange=syncFill;syncFill();}
     const locked=input('Lock position','checkbox',drawing.locked);
     const all=input('All timeframes','checkbox',!drawing.timeframes?.length);
     const frames=document.createElement('div');frames.className='drawing-timeframes';form.append(frames);
@@ -259,7 +270,7 @@ function edit(){
         const timeframes=all.checked?[]:choices.filter(box=>box.checked).map(box=>box.value);
         if(!all.checked&&!timeframes.length){status.textContent='Choose at least one timeframe.';return;}
         if(bins&&(!Number.isInteger(Number(bins.value))||Number(bins.value)<8||Number(bins.value)>200||!Number.isInteger(Number(valueArea.value))||Number(valueArea.value)<1||Number(valueArea.value)>100)){status.textContent='Choose 8–200 bins and a value area from 1–100%.';return;}
-        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:Number(opacity.value)};drawing.locked=locked.checked;drawing.timeframes=timeframes;
+        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:Number(opacity.value),...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};drawing.locked=locked.checked;drawing.timeframes=timeframes;
         void store();popup.close();schedule();
     });
     action('Delete drawing',()=>{if(!state.ready||state.error)return;remember();drawings.splice(selected,1);selected=-1;void store();popup.close();schedule();});

@@ -35,10 +35,15 @@ def validate(items):
         if isinstance(opacity,bool) or not isinstance(opacity,(int,float)) or not 0<=opacity<=1:raise ValueError('Invalid fill opacity')
         profile=d.get('profile',{})
         if not isinstance(profile,dict) or type(profile.get('bins',48)) is not int or not 8<=profile.get('bins',48)<=200 or type(profile.get('valueArea',70)) is not int or not 1<=profile.get('valueArea',70)<=100:raise ValueError('Invalid volume profile settings')
+        zone={}
+        if d['type']=='rectangle':
+            if any(type(style.get(k,default)) is not bool for k,default in [('fillEnabled',True),('borderEnabled',True),('midpoint',False)]):raise ValueError('Invalid zone visibility')
+            if not isinstance(style.get('fillColor',style.get('color','#58b9ff')),str) or not re.fullmatch(r'#[a-fA-F0-9]{6}',style.get('fillColor',style.get('color','#58b9ff'))):raise ValueError('Invalid fill color')
+            zone={k:style.get(k,default) for k,default in [('fillEnabled',True),('borderEnabled',True),('midpoint',False),('fillColor',style.get('color','#58b9ff'))]}
         frames=d.get('timeframes',[])
         if not isinstance(frames,list) or len(frames)>len(INTERVALS) or any(f not in INTERVALS for f in frames) or len(set(frames))!=len(frames):raise ValueError('Invalid timeframes')
         result.append({'type':d['type'],'anchors':[{k:a[k] for k in ('time','offset','price')} for a in anchors],
-            'style':{'color':style.get('color','#58b9ff'),'width':style.get('width',2),'pattern':style.get('pattern','solid'),'fillOpacity':opacity},
+            'style':{'color':style.get('color','#58b9ff'),'width':style.get('width',2),'pattern':style.get('pattern','solid'),'fillOpacity':opacity,**zone},
             'locked':d.get('locked') is True,'timeframes':frames,**({'profile':{'bins':profile.get('bins',48),'valueArea':profile.get('valueArea',70)}} if d['type']=='volume_profile' else {})})
     return result
 

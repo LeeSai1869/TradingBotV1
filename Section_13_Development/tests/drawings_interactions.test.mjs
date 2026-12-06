@@ -63,7 +63,7 @@ async function fixture(){
     function pointer(type,target,x,y){const event={button:0,pointerId:7,target,clientX:x,clientY:y,preventDefault(){},stopPropagation(){}};if(type==='pointerdown')document.dispatch(type,event);svg.dispatch(type,event);flush();}
     function key(value,extra={}){const event={key:value,target:document.body,preventDefault(){this.prevented=true;},...extra};document.dispatch('keydown',event);flush();return event;}
     function group(index=0){return svg.children.find(n=>n.dataset.drawing===String(index));}
-    return {document,toolbar,chartElement,svg,popup,menu,button,pointer,key,group,settle,flush,data,original,options:()=>options,saved:()=>saved,requests,failSave:()=>failNext=true};
+    return {document,toolbar,chartElement,svg,popup,menu,button,pointer,key,group,settle,flush,data,series,original,options:()=>options,saved:()=>saved,requests,failSave:()=>failNext=true};
 }
 
 test('one toolbar button contains all tools including both Fibonacci tools and dismisses outside',async()=>{
@@ -160,4 +160,27 @@ test('failed drawing saves remain recoverable from inside the compact menu',asyn
     f.pointer('pointerup',f.svg,150,250);
     assert.equal(f.popup.open,true);
     assert.equal(f.group().getAttribute('data-selected'),'true');
+});
+
+test('rectangle fill, border and midpoint can be controlled independently',async()=>{
+    const f=await fixture(),capture=f.document.getElementById('drawing-input');
+    f.button('Rectangle zone').onclick();
+    f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
+    f.pointer('pointerdown',f.group(1).children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+    const input=label=>f.document.all().find(n=>n.getAttribute('aria-label')===label);
+    input('Fill color').value='#aa22cc';input('Zone fill').checked=false;
+    input('Zone border').checked=false;input('50% midpoint line').checked=true;
+    f.button('Apply drawing').onclick();await f.settle();
+    let zone=f.group(1);
+    assert.equal(zone.children[0].getAttribute('fill'),'none');
+    assert.equal(zone.children.filter(n=>n.tagName==='LINE').length,1,'only midpoint is visible');
+    assert.equal(zone.children.find(n=>n.tagName==='TEXT').textContent,'50%');
+    assert.equal(f.saved()[1].style.fillColor,'#aa22cc');
+    f.pointer('pointerdown',zone.children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+    input('Zone fill').checked=true;f.button('Apply drawing').onclick();await f.settle();
+    assert.equal(f.group(1).children[0].getAttribute('fill'),'#aa22cc');
+    assert.equal(f.saved()[1].style.borderEnabled,false);
+    f.series.priceToCoordinate=p=>1000-Math.log(p)*100;f.data.subscriber();f.flush();
+    const midpoint=f.group(1).children.find(n=>n.tagName==='LINE');
+    assert.equal(Number(midpoint.getAttribute('y1')),1000-Math.log(850)*100,'50% is the arithmetic price midpoint on logarithmic scales');
 });

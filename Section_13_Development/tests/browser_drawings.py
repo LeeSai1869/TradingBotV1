@@ -43,6 +43,21 @@ async def exercise(base,library):
                 await page.get_by_role('button',name='Retry saving drawings',exact=True).click()
                 await page.wait_for_function("document.querySelector('.drawing-notice').textContent==='Drawings saved to your account.'")
         assert await overlay.locator(':scope > g').count()==5
+        await click(750,400);await settle(page)
+        zonePopup=page.get_by_role('dialog',name='Drawing style');await zonePopup.wait_for()
+        await zonePopup.get_by_label('Fill color',exact=True).fill('#aa22cc')
+        await zonePopup.get_by_label('Zone border',exact=True).uncheck()
+        await zonePopup.get_by_label('50% midpoint line',exact=True).check()
+        await zonePopup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
+        zone=overlay.locator('g[data-type="rectangle"]')
+        assert await zone.locator('rect').get_attribute('fill')=='#aa22cc'
+        assert await zone.locator('line').count()==1
+        assert await zone.locator('text').text_content()=='50%'
+        await click(750,400);await zonePopup.wait_for()
+        await zonePopup.get_by_label('Zone fill',exact=True).uncheck()
+        assert await zonePopup.get_by_label('Fill color',exact=True).is_disabled()
+        await zonePopup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
+        assert await zone.locator('rect').get_attribute('fill')=='none'
         # A previously unselected line must not steal the native price crosshair.
         await page.evaluate("window.drawingHover=[];Canvas.chart.subscribeCrosshairMove(e=>{if(e.point)drawingHover.push(e.point.y)})")
         await page.mouse.move(chart['x']+490,chart['y']+280);await settle(page)
@@ -63,6 +78,10 @@ async def exercise(base,library):
         assert data['drawings'][0]['locked'] is True
         assert data['drawings'][0]['style']['color']=='#ff1234'
         assert data['drawings'][0]['timeframes']==[]
+        assert data['drawings'][1]['style']['midpoint'] is True
+        assert data['drawings'][1]['style']['borderEnabled'] is False
+        assert data['drawings'][1]['style']['fillEnabled'] is False
+        assert data['drawings'][1]['style']['fillColor']=='#aa22cc'
         assert await overlay.locator('g[data-drawing="0"] line').first.get_attribute('stroke')=='#ff1234'
         assert not await overlay.locator('g[data-drawing="0"] circle').count()
         assert await page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('tradingbot.drawings.')).length")==0

@@ -31,3 +31,16 @@ class DrawingTests(unittest.TestCase):
             self.assertEqual(routes.handle_post('/api/drawings',json.dumps(payload),server)[0],401)
         for invalid in [{'type':'bad'},{**drawing,'anchors':[{'time':float('nan'),'offset':0,'price':1}]},{**drawing,'timeframes':['bad']}]:
             with self.assertRaises(ValueError):routes.validate([invalid])
+
+    def test_rectangle_options_are_preserved_and_validated(self):
+        drawing={'type':'rectangle','anchors':[{'time':1,'offset':0,'price':10},{'time':2,'offset':0,'price':20}],
+                 'style':{'color':'#123456','fillColor':'#aabbcc','fillEnabled':False,'borderEnabled':False,'midpoint':True}}
+        style=routes.validate([drawing])[0]['style']
+        self.assertEqual(style['fillColor'],'#aabbcc')
+        self.assertFalse(style['fillEnabled']);self.assertFalse(style['borderEnabled']);self.assertTrue(style['midpoint'])
+        for key,value in [('fillColor','red'),('fillEnabled',1),('borderEnabled','no'),('midpoint',None)]:
+            invalid={**drawing,'style':{**drawing['style'],key:value}}
+            with self.assertRaises(ValueError):routes.validate([invalid])
+        legacy=routes.validate([{**drawing,'style':{'color':'#123456'}}])[0]['style']
+        self.assertTrue(legacy['fillEnabled']);self.assertTrue(legacy['borderEnabled'])
+        self.assertFalse(legacy['midpoint']);self.assertEqual(legacy['fillColor'],'#123456')
