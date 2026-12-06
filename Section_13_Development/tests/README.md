@@ -1,3 +1,23 @@
+Portable verification foundation (Intel macOS / Windows x64)
+---------------------------------------------------------
+Install `python -m pip install -r packaging/requirements/development.txt` and
+Node.js 24. Python 3.14 is the target native CI interpreter; Linux development
+checks have also run under Python 3.12. This dependency set is for verification,
+not the standalone runtime bundle.
+
+Run `python packaging/verify_foundation.py --report /tmp/foundation.json` (choose
+a writable report path on Windows). It creates an initialized disposable profile
+and home before importing application modules. The report explicitly identifies
+this as a foundation subset; full numerical, browser and native-release gates
+remain separate. A failing check returns nonzero and missing dependencies fail
+with setup instructions. No production services or profiles are started.
+
+`packaging/profile_audit.py --profile PATH` inventories profile metadata read-only.
+`packaging/measure_processes.py --pid PID --seconds 30 --report PATH` is an opt-in
+CPU/RSS sampler. Neither command certifies full migration or battery-life gains.
+See `docs/STABILITY_EFFICIENCY_PORTABILITY.md` for scope, remaining gates, numerical
+safeguards and the UI-preserving migration design.
+
 Run from the repository root with Node 24 (tested) and Python with numpy/pandas installed:
 
 ```bash

@@ -10,7 +10,8 @@ from .engine import Ledger
 from . import quotes, source
 from .reporting import Reporter
 
-DEFAULT_DB=Path.home()/'.tradingindicator'/'paper-bot.sqlite3'
+from Section_1_Global_Core.paths import data_path
+DEFAULT_DB=data_path('accounts/paper-bot.sqlite3',Path.home()/'.tradingindicator'/'paper-bot.sqlite3')
 
 
 def turn(ledger,*,fetch=quotes.fetch,now_ms=None):

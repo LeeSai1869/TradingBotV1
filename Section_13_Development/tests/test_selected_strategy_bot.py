@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from Section_13_Development.tests import test_strategy_lifecycle as lifecycle
-from Section_13_Development.tests.test_paper_bot import config,quote
+from Section_13_Development.tests.paper_bot_fixtures import config,quote
 from Section_15_Execution_Bot import source
 from Section_15_Execution_Bot.engine import Ledger
 

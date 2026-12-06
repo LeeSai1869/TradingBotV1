@@ -1,0 +1,6 @@
+# Verification only. Do not include this file in standalone runtime bundles.
+-r runtime.txt
+jsonschema>=4.23,<5
+playwright>=1.48,<2
+# Opt-in process measurement; never a continuously running production dependency.
+psutil>=6,<8

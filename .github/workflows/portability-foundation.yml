@@ -1,0 +1,26 @@
+name: Portability foundation
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  foundation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install -r packaging/requirements/development.txt
+      - run: python packaging/verify_foundation.py --report foundation-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foundation-${{ runner.os }}-${{ runner.arch }}
+          path: foundation-results.json

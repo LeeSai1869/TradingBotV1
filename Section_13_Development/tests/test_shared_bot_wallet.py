@@ -12,7 +12,7 @@ import unittest
 from Section_15_Execution_Bot.engine import Ledger,Conflict,dump
 from Section_15_Execution_Bot.dashboard import Dashboard
 from Section_15_Execution_Bot.quotes import Quote
-from .test_paper_bot import config,feed
+from Section_13_Development.tests.paper_bot_fixtures import config,feed
 
 
 class SharedWallet(unittest.TestCase):

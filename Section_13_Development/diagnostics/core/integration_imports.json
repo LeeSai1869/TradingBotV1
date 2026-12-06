@@ -258,6 +258,9 @@
       "Section_1_Global_Core",
       "Section_1_Global_Core.memory_storage.Storage",
       "Section_1_Global_Core.memory_storage.market_data.update_klines"
+    ],
+    "Section_15_Execution_Bot/__main__.py": [
+      "Section_1_Global_Core.paths"
     ]
   }
 }
