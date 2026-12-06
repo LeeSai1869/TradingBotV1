@@ -104,8 +104,9 @@ button:hover { background: #333; }
 .settings-periods input { accent-color: #669dff; }
 .settings-coin { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #292e39; font-size: 13px; }
 .settings-coin span { color: #9aa5b8; }
-#settings-dialog footer { border-top: 1px solid #323643; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 22px; }
+#settings-dialog footer { flex-wrap: wrap; border-top: 1px solid #323643; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 22px; }
 #settings-dialog footer span { margin-right: auto; color: #f2a0a0; font-size: 12px; }
+#settings-dialog .settings-save { background: #356be5; border-color: #5284ef; }
 #settings-dialog .settings-apply { background: #356be5; border-color: #5284ef; }
 #settings-dialog button:disabled { cursor: default; opacity: .45; }
 #settings-dialog :focus-visible, #settings-button:focus-visible { outline: 2px solid #8cb5ff; outline-offset: 2px; }

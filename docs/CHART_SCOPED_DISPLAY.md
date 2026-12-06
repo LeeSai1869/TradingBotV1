@@ -1,15 +1,29 @@
 # Chart display preferences and session separators
 
-Display settings are browser-local, keyed by signed-in account, symbol and timeframe.
-Switching charts restores that scope before the new bars render. Feature visibility,
-output colors/styles, candle styling, RSI levels, HUD and session lines use the same
-scope. Backend account, alert and download policies retain their existing ownership.
-An open settings draft closes on a chart identity change to avoid applying it to
-the wrong chart.
+Display settings are browser-local and account-scoped. The explicit Save these
+settings button offers: this coin + timeframe, this coin (all timeframes), or
+default (unsaved charts). Loading resolves an exact coin/timeframe save first,
+then a coin save, then the account default, then the old v1 migration baseline.
+Existing v2 chart saves remain valid. Remove saved settings deletes only the
+selected scope and reveals the inherited settings. It does not delete drawings,
+alerts, accounts or market data.
 
-The previous global v1 settings remain a read-only migration baseline for charts
-without saved overrides. Saving BTC 15m does not change SUI 15m or BTC 1h defaults.
-Preferences are not yet exported with the database or synchronized between devices.
+Apply changes the current view without writing saved preferences. Feature legend
+hide/show/remove and HUD changes also affect the current view; open Settings and
+save explicitly to keep those choices. Unsaved changes are discarded on changing
+the chart identity or reloading. A settings draft closes on an identity change so
+it cannot accidentally save to another coin/timeframe.
+
+Feature visibility, output colors/styles, candle styling, RSI levels, HUD and
+session lines use this hierarchy. Backend account, alert and download policies
+retain their existing ownership. Preferences are not yet exported with the
+database or synchronized between devices.
+
+Sessions & Daily Separator appears in the on-chart feature legend whenever a
+separator is enabled, and remains listed while hidden. Its settings button opens
+the combined settings table. Hide/show preserves the exact enabled sessions and
+styles; Remove disables the group and removes its legend entry, like other
+features. Enable a separator in Settings to add it again.
 
 Settings → Features → Sessions & Daily Separator groups Daily separator, Sydney,
 Tokyo, London and New York in one table, like EMA outputs. Each row has a Display

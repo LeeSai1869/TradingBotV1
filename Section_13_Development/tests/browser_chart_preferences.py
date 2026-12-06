@@ -25,18 +25,26 @@ async def exercise(base,library):
         await page.get_by_label('London session Separator color',exact=True).fill('#123456')
         await page.get_by_label('London session Separator width',exact=True).select_option('3')
         await page.get_by_label('London session Separator line style',exact=True).select_option('dashed')
-        await page.locator('.settings-apply').click();await settle(page)
+        await page.locator('.settings-save').click();await settle(page)
         await page.wait_for_function("document.querySelector('#session-break-lines line[data-session=london]')")
+        legend=page.locator('.feature-legend-row').filter(has=page.get_by_role('button',name='Sessions & Daily Separator feature settings',exact=True))
+        await legend.get_by_role('button',name='Hide Sessions & Daily Separator on chart',exact=True).click();await settle(page)
+        assert await page.locator('#session-break-lines line[data-session=london]').count()==0
+        await legend.get_by_role('button',name='Show Sessions & Daily Separator on chart',exact=True).click();await settle(page)
+        await legend.get_by_role('button',name='Sessions & Daily Separator settings',exact=True).click()
+        assert await page.get_by_label('London session Separator color',exact=True).input_value()=='#123456'
+        await page.get_by_role('button',name='Cancel',exact=True).click()
         line=page.locator('#session-break-lines line[data-session=london]').first
         assert await line.get_attribute('stroke')=='#123456'
         assert await line.get_attribute('stroke-dasharray')=='6 4'
         assert await line.get_attribute('stroke-width')=='3'
         await page.evaluate("window.dispatchEvent(new CustomEvent('feature-visibility-change',{detail:{feature:'RSI',visible:false}}))")
         assert await page.evaluate('Composer.config.featureStyles.rsi.visible') is False
+        await settings();await page.locator('.settings-save').click()
         await chart('SUIUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
-        await page.get_by_label('Tokyo session Display',exact=True).check();await page.locator('.settings-apply').click()
+        await page.get_by_label('Tokyo session Display',exact=True).check();await page.locator('.settings-save').click()
         await chart('BTCUSDT','1m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is False
@@ -45,18 +53,38 @@ async def exercise(base,library):
         assert await page.evaluate('Composer.config.featureStyles.rsi.visible') is False
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('London session Display',exact=True).uncheck()
-        await page.locator('.settings-apply').click();await settle(page)
+        await page.locator('.settings-save').click();await settle(page)
         assert await page.locator('#session-break-lines line[data-session=london]').count()==0
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.color')=='#123456'
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('London session Display',exact=True).check()
-        await page.locator('.settings-apply').click()
+        await page.locator('.settings-save').click()
         await chart('SUIUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         await page.reload();await sign_in(page,'user')
         await page.wait_for_function('Composer?.mounted && !DataCache.loading && DataCache.bars.length>0')
         await chart('BTCUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.color')=='#123456'
+        # Explicit coin save applies to another timeframe; exact save remains stronger.
+        await chart('SUIUSDT','15m');await settings()
+        await page.get_by_label('Save settings for',exact=True).select_option('coin')
+        await page.locator('.settings-save').click()
+        await chart('SUIUSDT','1m');assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
+        # Apply alone does not save a new chart override.
+        await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
+        await page.get_by_label('Tokyo session Display',exact=True).uncheck()
+        await page.locator('.settings-apply').click()
+        assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is False
+        await chart('BTCUSDT','15m');await chart('SUIUSDT','1m')
+        assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
+        await settings();await page.get_by_label('Save settings for',exact=True).select_option('default')
+        await page.locator('.settings-save').click()
+        await chart('BTCUSDT','1m');assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
+        await chart('BTCUSDT','15m');assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is True
+        assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is False
+        await settings();await page.get_by_role('button',name='Remove saved settings',exact=True).click()
+        assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
+        assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
         assert not errors,errors
         print('PASS: chart-specific session styles and feature visibility survive symbol, timeframe and reload transitions',flush=True)
         await browser.close()

@@ -7,12 +7,11 @@ import * as admin from "./admin_controls.js";
 import {normalizeMomentum,SOUNDS} from '../../overlays/markers/preferences.js';
 import {renderNotificationSettings,renderSoundSettings,renderCoinDelivery} from '../alerts/index.js';
 import {renderAdcnMemory} from './adcn.js';
-import {normalizeSessionBreaks,ZONES,SESSIONS} from '../../overlays/session_breaks/preferences.js';
+import {normalizeSessionBreaks,ZONES,SESSIONS,SESSION_FEATURE} from '../../overlays/session_breaks/preferences.js';
 import {normalizeCandleStyle} from './candle_style.js';
 import {ChartPreferences} from './chart_preferences.js';
 export const name = "settings";
 let preferences,scope='';
-function persist(value){preferences.write(window.DataCache.symbol,window.DataCache.timeframe,value);}
 function restoreChart(){
     const {symbol,timeframe}=window.DataCache;
     if(!symbol||!timeframe)return;
@@ -43,9 +42,9 @@ function validated(value) {
         if (typeof value[key] === "boolean") result[key] = value[key];
     }
     result.outputs = migrateStyles(value);
-    result.hiddenFeatures=hiddenFeatures(value.hiddenFeatures,result.outputs);
     result.candleStyle=normalizeCandleStyle(value.candleStyle);
     result.sessionBreaks=normalizeSessionBreaks(value.sessionBreaks);
+    result.hiddenFeatures=hiddenFeatures(value.hiddenFeatures,result.outputs,result.sessionBreaks.sessions);
     result.hud = normalizeHud(value.hud);
     result.momentumSounds=normalizeMomentum(value.momentumSounds);
     const lower=Number(value.rsiLevels?.lower??30), upper=Number(value.rsiLevels?.upper??70);
@@ -69,8 +68,6 @@ function apply() {
 
 function changeDisplayedFeature(feature,action){
     const next=changeFeature(saved,feature,action);
-    try{persist(next);}
-    catch{window.alert('Could not save chart feature preferences in this browser.');return;}
     saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));
     requestAnimationFrame(()=>{
         const row=[...document.querySelectorAll('.feature-legend-row,.indicator-pane-header')].find(node=>node.dataset.feature===feature);
@@ -408,7 +405,7 @@ function render() {
         admin.account(content, render);
     } else if (section === "general") {
         toggle("Show BUY / SELL markers", "markers");
-        note("Display preferences are saved separately for each account, coin and timeframe in this browser. Apply saves this chart only.");
+        note("Apply previews these settings on the current chart. Use Save these settings to keep them as your default, for this coin, or for this coin and timeframe. Exact chart saves override coin saves, which override defaults. Settings are saved in this browser.");
     } else if (section === "candles") {
         const nav=el('nav','',content,'settings-subtabs');
         for(const title of ['Display','Style']){const b=el('button',title,nav);b.setAttribute('aria-pressed',String(featureTab===title));b.onclick=()=>{featureTab=title;render();};}
@@ -536,18 +533,29 @@ export async function mount() {
     const footer = el("footer", "", dialog);
     const message = el("span", "", footer); message.setAttribute("role", "status");
     const cancel = el("button", "Cancel", footer); cancel.onclick = () => dialog.close();
-    const save = el("button", "Apply", footer, "settings-apply");
-    save.onclick = async () => {
+    const scopeLabel=el('label','Save for ',footer),saveScope=el('select','',scopeLabel);saveScope.setAttribute('aria-label','Save settings for');
+    for(const [value,text] of [['chart','This coin + timeframe'],['coin','This coin (all timeframes)'],['default','Default (unsaved charts)']]){const option=el('option',text,saveScope);option.value=value;}
+    const applyButton=el('button','Apply',footer,'settings-apply');applyButton.title='Apply to this chart without saving';
+    const save=el('button','Save these settings',footer,'settings-save');
+    saveScope.title='Specific coin + timeframe settings override coin settings, which override defaults.';
+    function commitDraft(persist){
         if (!(draft.rsiLevels.lower>=0 && draft.rsiLevels.upper<=100 && draft.rsiLevels.lower<draft.rsiLevels.upper)) {
             message.textContent='RSI levels must be between 0 and 100, with lower below upper.';return;
         }
-        const next = validated(draft);
-        try { persist(next); }
-        catch { message.textContent = "Could not save preferences in this browser."; return; }
-        saved = next; apply(); window.dispatchEvent(new Event("chart-settings-change")); dialog.close();
+        const next=validated(draft);
+        if(persist)try{preferences.write(window.DataCache.symbol,window.DataCache.timeframe,next,saveScope.value);}
+        catch{message.textContent='Could not save preferences in this browser.';return;}
+        saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));dialog.close();
+    }
+    applyButton.onclick=()=>commitDraft(false);save.onclick=()=>commitDraft(true);
+    const inherit=el('button','Remove saved settings',footer);inherit.title='Remove the selected saved scope and load inherited settings';
+    inherit.onclick=()=>{
+        try{preferences.remove(window.DataCache.symbol,window.DataCache.timeframe,saveScope.value);}
+        catch{message.textContent='Could not remove saved settings in this browser.';return;}
+        scope='';restoreChart();window.dispatchEvent(new Event('chart-settings-change'));
     };
     gear.onclick = () => {
-        draft = structuredClone(saved); selectedCoins.clear(); message.textContent = ""; render(); dialog.showModal();
+        draft = structuredClone(saved); selectedCoins.clear(); saveScope.value="chart"; message.textContent = `${window.DataCache.symbol} · ${window.DataCache.timeframe} · Loaded: ${preferences.resolve(window.DataCache.symbol,window.DataCache.timeframe).scope} settings`; render(); dialog.showModal();
         tabs.querySelector('[aria-selected="true"]').focus();
         if (section === "coins" && admin.isAdmin()) void loadRegistry();
         void admin.load().then(() => {
@@ -555,7 +563,7 @@ export async function mount() {
         }).catch(() => {});
     };
     window.addEventListener('open-feature-settings', event=>{
-        if(!FEATURE_STYLES[event.detail])return;
+        if(!FEATURE_STYLES[event.detail]&&event.detail!==SESSION_FEATURE)return;
         section='features';item=event.detail;featureTab=item==='Volume'?'Display':'Style';gear.click();
     });
     window.addEventListener('feature-legend-action',event=>changeDisplayedFeature(event.detail.feature,event.detail.action));
@@ -563,17 +571,14 @@ export async function mount() {
         const feature=FEATURE_STYLES[event.detail.feature];if(!feature)return;
         for(const [key] of feature.outputs)saved.outputs[key].visible=event.detail.visible===true;
         delete saved.hiddenFeatures[event.detail.feature];
-        try{persist(saved);}catch{}
         apply();window.dispatchEvent(new Event('chart-settings-change'));
     });
     window.addEventListener("hud-size-change", event => {
         saved.hud = normalizeHud({...saved.hud,size:event.detail});
-        try {persist(saved);} catch {}
         apply();
     });
     window.addEventListener("hud-visibility-change", event => {
         saved.hud.visible = event.detail === true;
-        try {persist(saved);} catch {}
         apply(); window.dispatchEvent(new Event("chart-settings-change"));
     });
     window.addEventListener("open-hud-settings", () => {section="hud";item="Comparison";gear.click();});

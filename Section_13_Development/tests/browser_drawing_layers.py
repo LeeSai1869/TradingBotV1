@@ -83,7 +83,7 @@ async def exercise(base,library):
         await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('Daily separator Display',exact=True).check()
         assert await page.get_by_label('Session timezone',exact=True).input_value()=='UTC'
-        await page.locator('.settings-apply').click()
+        await page.locator('.settings-save').click()
         await page.wait_for_function("document.querySelectorAll('#session-break-lines line').length>0")
         await page.evaluate("()=>{Composer.config.featureStyles.rsi.visible=true;Composer.updateAll(Canvas.chart,{...DataCache,bars:DataCache.renderBars},'settings')}")
         await settle(page)

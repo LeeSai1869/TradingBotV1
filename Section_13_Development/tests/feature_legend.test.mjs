@@ -24,3 +24,13 @@ test('saved hidden entries validate keys and clear when enabled again in setting
     p.outputs.rsi.visible=true;
     assert.deepEqual(hiddenFeatures({RSI:['rsi']},p.outputs),{});
 });
+test('sessions appear in the legend and hide/show retains the exact session selection and styles',()=>{
+ const name='Sessions & Daily Separator',p=preferences();
+ p.sessionBreaks={enabled:false,sessions:{daily:{visible:false,color:'#aaaaaa'},london:{visible:true,color:'#123456',width:3,style:'dashed'},tokyo:{visible:false,color:'#bbbbbb'}}};
+ assert.ok(legendEntries(p).some(entry=>entry.name===name&&!entry.hidden));
+ const hidden=changeFeature(p,name,'hide');assert.equal(hidden.sessionBreaks.sessions.london.visible,false);
+ assert.ok(legendEntries(hidden).some(entry=>entry.name===name&&entry.hidden));
+ assert.deepEqual(changeFeature(hidden,name,'show'),p);
+ assert.ok(!legendEntries(changeFeature(hidden,name,'remove')).some(entry=>entry.name===name));
+ assert.deepEqual(hiddenFeatures({[name]:['london','bogus']},p.outputs,hidden.sessionBreaks.sessions),{[name]:['london']});
+});

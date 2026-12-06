@@ -1,3 +1,4 @@
+export const SESSION_FEATURE='Sessions & Daily Separator';
 export const ZONES=['UTC','America/New_York','Europe/London','Asia/Karachi'];
 export function normalizeSessionBreaks(value={}){
     const color=/^#[a-f0-9]{6}$/i.test(value?.color)?value.color:'#64748b';

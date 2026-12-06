@@ -1,24 +1,36 @@
+import {SESSION_FEATURE,SESSIONS} from '../../overlays/session_breaks/preferences.js';
 import {FEATURE_STYLES} from './feature_styles.js';
 export const PANE_FEATURES=['RSI','ADX','DI','ATR','Volume'];
 
-export function hiddenFeatures(value,outputs){
+export function hiddenFeatures(value,outputs,sessions={}){
     const result={};
     for(const [name,feature] of Object.entries(FEATURE_STYLES)){
         const keys=new Set(feature.outputs.map(([key])=>key));
         const hidden=Array.isArray(value?.[name])?value[name].filter(key=>keys.has(key)):[];
         if(hidden.length&&!feature.outputs.some(([key])=>outputs[key]?.visible))result[name]=hidden;
     }
+    const hidden=Array.isArray(value?.[SESSION_FEATURE])?value[SESSION_FEATURE].filter(key=>key in SESSIONS):[];
+    if(hidden.length&&!Object.values(sessions).some(state=>state.visible))result[SESSION_FEATURE]=hidden;
     return result;
 }
 
 export function legendEntries(preferences){
-    return Object.entries(FEATURE_STYLES).filter(([name,feature])=>feature.connected&&(
+    const entries=Object.entries(FEATURE_STYLES).filter(([name,feature])=>feature.connected&&(
         preferences.hiddenFeatures?.[name]?.length || feature.outputs.some(([key])=>preferences.outputs[key]?.visible)
         && (name!=='EMA'||preferences.ema!==false) && (name!=='Momentum Indicator'||preferences.markers!==false)
     )).map(([name])=>({name,hidden:!!preferences.hiddenFeatures?.[name]?.length}));
+    if(preferences.hiddenFeatures?.[SESSION_FEATURE]?.length||Object.values(preferences.sessionBreaks?.sessions||{}).some(state=>state.visible))entries.push({name:SESSION_FEATURE,hidden:!!preferences.hiddenFeatures?.[SESSION_FEATURE]?.length});
+    return entries;
 }
 
 export function changeFeature(preferences,name,action){
+    if(name===SESSION_FEATURE&&['hide','show','remove'].includes(action)){
+        const next=structuredClone(preferences),sessions=next.sessionBreaks?.sessions||{};next.hiddenFeatures??={};
+        if(action==='hide')next.hiddenFeatures[name]=Object.keys(sessions).filter(key=>sessions[key].visible);
+        for(const [key,state] of Object.entries(sessions))state.visible=action==='show'&&next.hiddenFeatures[name]?.includes(key)===true;
+        next.sessionBreaks.enabled=sessions.daily?.visible===true;
+        if(action!=='hide')delete next.hiddenFeatures[name];return next;
+    }
     const feature=FEATURE_STYLES[name];
     if(!feature||!['hide','show','remove'].includes(action))return preferences;
     const next=structuredClone(preferences);

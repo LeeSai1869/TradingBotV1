@@ -24,7 +24,7 @@ MODULES=['test_import_boundary',
          'test_portable_launchers','test_standalone',
          'test_paper_bot','test_shared_bot_wallet','test_portability_foundation',
          'test_drawings','test_range_volume_profile','test_market_changes_gateway']
-NODE=['drawings.test.mjs','drawings_interactions.test.mjs','drawing_background.test.mjs','session_breaks.test.mjs','chart_preferences.test.mjs']
+NODE=['drawings.test.mjs','drawings_interactions.test.mjs','drawing_background.test.mjs','session_breaks.test.mjs','chart_preferences.test.mjs','feature_legend.test.mjs']
 
 
 def preflight():

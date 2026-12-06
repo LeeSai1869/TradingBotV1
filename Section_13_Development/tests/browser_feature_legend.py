@@ -61,6 +61,8 @@ async def exercise(base,library):
         assert await pane.count()==1
         assert await page.evaluate("(async()=>{const x=await import('/overlays/indicators/index.js');return x.getSeries('rsi').options().visible;})()") is False
         await pane.get_by_role('button',name='Show RSI on chart',exact=True).wait_for()
+        await page.get_by_role('button',name='Open settings',exact=True).click()
+        await page.locator('.settings-save').click()
         await page.reload();await sign_in(page,'user')
         try:
             await page.wait_for_function('window.Composer?.mounted && DataCache.bars.length>=2000 && !DataCache._olderPromise')
