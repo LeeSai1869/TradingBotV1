@@ -48,6 +48,13 @@ def _sr_frame(symbol,interval):
 
 
 def handle_get(path, raw_qs, server):
+    if path == '/api/range_volume_profile':
+        from . import range_profile
+        try:
+            args=parse_qs(raw_qs)
+            symbol=drawing_routes.symbol(args.get('symbol',[''])[0])
+            return 200,range_profile.snapshot(symbol,args.get('interval',[''])[0],int(args.get('start',[''])[0]),int(args.get('end',[''])[0]),int(args.get('bins',['48'])[0]),float(args.get('value_area',['70'])[0]))
+        except (ValueError,TypeError) as error:return 400,{'error':str(error)}
     status,payload=event_routes.handle_get(path,raw_qs)
     if status is not None:return status,payload
     status, payload = drawing_routes.handle_get(path, raw_qs, server)

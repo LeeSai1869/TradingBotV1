@@ -43,21 +43,49 @@ async def exercise(base,library):
                 await page.get_by_role('button',name='Retry saving drawings',exact=True).click()
                 await page.wait_for_function("document.querySelector('.drawing-notice').textContent==='Drawings saved to your account.'")
         assert await overlay.locator(':scope > g').count()==5
+        await click(750,430);await settle(page)
+        zonePopup=page.get_by_role('dialog',name='Drawing style');await zonePopup.wait_for()
+        await zonePopup.get_by_role('button',name='Style',exact=True).click()
+        await zonePopup.get_by_label('Fill color',exact=True).fill('#aa22cc')
+        await zonePopup.get_by_label('Zone border',exact=True).uncheck()
+        await zonePopup.get_by_label('50% midpoint line',exact=True).check()
+        await zonePopup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
+        zone=overlay.locator('g[data-type="rectangle"]')
+        assert await zone.locator('rect').get_attribute('fill')=='#aa22cc'
+        assert await zone.locator('line').count()==1
+        assert await zone.locator('text').text_content()=='50%'
+        await click(750,430);await zonePopup.wait_for()
+        await zonePopup.get_by_role('button',name='Style',exact=True).click()
+        await zonePopup.get_by_label('Zone fill',exact=True).uncheck()
+        assert await zonePopup.get_by_label('Fill color',exact=True).is_disabled()
+        await zonePopup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
+        assert await zone.locator('rect').get_attribute('fill')=='none'
+        # A previously unselected line must not steal the native price crosshair.
+        await page.evaluate("window.drawingHover=[];Canvas.chart.subscribeCrosshairMove(e=>{if(e.point)drawingHover.push(e.point.y)})")
+        await page.mouse.move(chart['x']+490,chart['y']+280);await settle(page)
+        assert await page.evaluate('drawingHover.length>0')
+        assert await page.evaluate("([x,y])=>!document.elementFromPoint(x,y).closest('#drawing-overlay')",[chart['x']+490,chart['y']+280])
         await click(490,280);await settle(page)
         popup=page.get_by_role('dialog',name='Drawing style')
         await popup.wait_for()
+        await popup.get_by_role('button',name='Style',exact=True).click()
         await popup.get_by_label('Drawing color',exact=True).fill('#ff1234')
         await popup.get_by_label('Drawing width',exact=True).select_option('4')
         await popup.get_by_label('Drawing line style',exact=True).select_option('dashed')
         await popup.get_by_label('Lock position',exact=True).check()
+        await popup.get_by_role('button',name='Timeframes',exact=True).click()
         await popup.get_by_label('All timeframes',exact=True).check()
-        await popup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
+        await popup.get_by_role('button',name='Apply timeframes',exact=True).click();await settle(page)
         await page.wait_for_function("document.querySelector('.drawing-notice').textContent==='Drawings saved to your account.'")
         data=await page.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())")
         assert len(data['drawings'])==5
         assert data['drawings'][0]['locked'] is True
         assert data['drawings'][0]['style']['color']=='#ff1234'
         assert data['drawings'][0]['timeframes']==[]
+        assert data['drawings'][1]['style']['midpoint'] is True
+        assert data['drawings'][1]['style']['borderEnabled'] is False
+        assert data['drawings'][1]['style']['fillEnabled'] is False
+        assert data['drawings'][1]['style']['fillColor']=='#aa22cc'
         assert await overlay.locator('g[data-drawing="0"] line').first.get_attribute('stroke')=='#ff1234'
         assert not await overlay.locator('g[data-drawing="0"] circle').count()
         assert await page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('tradingbot.drawings.')).length")==0
@@ -70,7 +98,12 @@ async def exercise(base,library):
         await second.locator('#interval').select_option('1m')
         await second.wait_for_function("DataCache.timeframe==='1m' && !DataCache.loading && DataCache.bars.length>0")
         await settle(second)
-        assert await second.locator('#drawing-overlay > g').count()==1
+        # Only the all-timeframe line is eligible. It may be outside the 1m
+        # viewport: the fixture's 1m history covers a shorter date range.
+        assert await second.locator('#drawing-overlay > g').count()<=1
+        assert await second.locator('#drawing-overlay > g:not([data-type="line"])').count()==0
+        saved=await second.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())")
+        assert saved['drawings'][0]['timeframes']==[]
         # Another account cannot retrieve these drawings.
         admin=await browser.new_context();await admin.route('https://unpkg.com/**',lambda route:route.fulfill(path=str(library),content_type='application/javascript'))
         third=await admin.new_page();await third.goto(base);await sign_in(third,'admin')

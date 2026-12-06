@@ -263,8 +263,9 @@ button:hover { background: #333; }
 .drawing-tools button {display:flex;align-items:center;gap:10px;flex-shrink:0;padding:0 10px;text-align:left;}
 #drawing-overlay {position:absolute;left:0;top:0;z-index:24;overflow:hidden;pointer-events:none;touch-action:none;}
 #drawing-overlay[data-active="true"] {pointer-events:auto;cursor:crosshair;}
-#drawing-overlay .drawing-hit {pointer-events:stroke;cursor:move;}
-#drawing-overlay .drawing-handle {pointer-events:all;cursor:grab;}
+#drawing-overlay .drawing-hit {pointer-events:none;}
+#drawing-overlay g[data-selected="true"] .drawing-hit {pointer-events:none;}
+#drawing-overlay .drawing-handle {pointer-events:none;}
 #drawing-overlay .drawing-body {cursor:move;}
 .drawing-instructions {font-size:11px;color:#aaa;max-width:250px;}
 .drawing-tools button[aria-pressed="true"] {color:#58b9ff;border-color:#58b9ff;background:#203347;}
@@ -369,3 +370,7 @@ button:hover { background: #333; }
 .price-change-arrows {display:inline-flex;gap:3px;margin-inline-start:6px;}
 .price-change-arrows button {min-width:26px;padding:2px 4px;color:#fff;}
 .price-change-arrows button[aria-pressed="true"] {color:#5ee1ae;border-color:#5ee1ae;}
+
+/* Native bottom primitive paints these shapes below candles; handles stay above. */
+#drawing-overlay g[data-layer="background"] > :not(.drawing-handle) {visibility:hidden;pointer-events:none;}
+#drawing-overlay[data-active="true"] * {pointer-events:none !important;}

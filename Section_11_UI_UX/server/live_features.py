@@ -3,6 +3,6 @@
 def calculate(symbol,interval,client,*,is_new=True):
     from Section_4_Features.processor import preview
     values=preview(symbol,interval,client,is_new=is_new)
-    from Section_1_Global_Core.memory_storage.Storage import ema_reads
-    emas=ema_reads.preview(symbol,interval,client)
+    from Section_1_Global_Core.global_packet import preview_base_emas
+    emas=preview_base_emas(symbol,interval,client)
     return {**(values or {}),**emas} if emas else values

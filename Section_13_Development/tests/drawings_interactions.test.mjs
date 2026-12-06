@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {TOOLS,fibLevels,normalizeDrawings} from '../../Section_11_UI_UX/controls/drawings/geometry.js';
+import {DrawingBackground} from '../../Section_11_UI_UX/controls/drawings/background.js';
+import {TOOLS,fibLevels,normalizeDrawings,hitDrawing} from '../../Section_11_UI_UX/controls/drawings/geometry.js';
 
 class Element {
     constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.dataset={};this.style={};this.listeners={};this.hidden=false;this.open=false;this.captures=new Set();}
@@ -15,7 +16,8 @@ class Element {
     getAttribute(key){return this.attributes[key]??null;}
     hasAttribute(key){return key in this.attributes;}
     contains(node){return this===node||this.children.some(child=>child.contains(node));}
-    closest(selector){if(selector==='[data-drawing]'&&this.hasAttribute('data-drawing'))return this;return this.parent?.closest(selector)||null;}
+    closest(selector){if(selector==='button,input,select,dialog'&&['BUTTON','INPUT','SELECT','DIALOG'].includes(this.tagName))return this;
+        if(selector==='[data-drawing]'&&this.hasAttribute('data-drawing'))return this;return this.parent?.closest(selector)||null;}
     all(){return [this,...this.children.flatMap(child=>child.all())];}
     querySelector(selector){
         if(selector==='button:not(:disabled)')return this.all().find(n=>n.tagName==='BUTTON'&&!n.disabled);
@@ -46,7 +48,7 @@ async function fixture(){
     const requests=[],raf=[],series={coordinateToPrice:y=>1000-y,priceToCoordinate:p=>1000-p,priceFormatter:()=>({format:String})};
     const chart={options:()=>options,applyOptions:value=>{options={...options,...structuredClone(value)};},timeScale:()=>({coordinateToLogical:x=>x/10,timeToCoordinate:t=>(t-1000)/3600*10,options:()=>({barSpacing:10}),width:()=>1000,subscribeVisibleLogicalRangeChange(){}}),panes:()=>[{getHTMLElement:()=>chartElement,getHeight:()=>700}],subscribeCrosshairMove(){}};
     const window={DataCache:data,AppSession:{username:'admin'},innerWidth:1400,innerHeight:900,addEventListener(){}};
-    const context=vm.createContext({window,document,TOOLS,fibLevels,normalizeDrawings,getSeries:()=>series,structuredClone,AbortController,console,localStorage:{},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:fn=>{raf.push(fn);return raf.length;},ResizeObserver:class{observe(){}unobserve(){}},fetch:async(url,init)=>{
+    const context=vm.createContext({window,document,TOOLS,fibLevels,normalizeDrawings,hitDrawing,DrawingBackground,getSeries:()=>series,structuredClone,AbortController,console,localStorage:{},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:fn=>{raf.push(fn);return raf.length;},ResizeObserver:class{observe(){}unobserve(){}},fetch:async(url,init)=>{
         if(init?.method==='POST'){
             if(failNext){failNext=false;return {ok:false,status:503,json:async()=>({error:'Temporary drawing storage failure'})};}
             const packet=JSON.parse(init.body);assert.equal(packet.revision,revision);saved=packet.drawings;revision++;requests.push(packet);
@@ -63,7 +65,7 @@ async function fixture(){
     function pointer(type,target,x,y){const event={button:0,pointerId:7,target,clientX:x,clientY:y,preventDefault(){},stopPropagation(){}};if(type==='pointerdown')document.dispatch(type,event);svg.dispatch(type,event);flush();}
     function key(value,extra={}){const event={key:value,target:document.body,preventDefault(){this.prevented=true;},...extra};document.dispatch('keydown',event);flush();return event;}
     function group(index=0){return svg.children.find(n=>n.dataset.drawing===String(index));}
-    return {document,toolbar,chartElement,svg,popup,menu,button,pointer,key,group,settle,flush,data,original,options:()=>options,saved:()=>saved,requests,failSave:()=>failNext=true};
+    return {document,toolbar,chartElement,svg,popup,menu,button,pointer,key,group,settle,flush,data,series,original,options:()=>options,saved:()=>saved,requests,failSave:()=>failNext=true};
 }
 
 test('one toolbar button contains all tools including both Fibonacci tools and dismisses outside',async()=>{
@@ -125,7 +127,7 @@ test('rectangle interiors and Fibonacci legs can be selected and dragged',async(
         await f.settle();
     }
     assert.equal(f.saved().length,3);
-    const rectangle=f.group(1).children[0];assert.equal(rectangle.getAttribute('pointer-events'),'all');
+    const rectangle=f.group(1).children[0];assert.equal(rectangle.getAttribute('pointer-events'),'none','unselected rectangle must not intercept the crosshair');
     f.pointer('pointerdown',rectangle,350,150);f.pointer('pointermove',f.svg,360,160);f.pointer('pointerup',f.svg,360,160);await f.settle();
     assert.equal(f.saved()[1].anchors[0].price,890);
     const leg=f.group(2).children[1];assert.equal(leg.getAttribute('class'),'drawing-hit');
@@ -152,4 +154,51 @@ test('failed drawing saves remain recoverable from inside the compact menu',asyn
     f.button('Drawings').onclick();const retry=f.button('Retry saving drawings');assert.equal(retry.parent,f.menu);
     retry.onclick();await f.settle();assert.equal(f.requests.length,1);assert.equal(f.saved()[0].anchors[0].price,780);
     assert.equal(f.button('Trend line').disabled,false);assert.equal(f.menu.hidden,true);
+});
+
+ test('unselected drawings are selected by chart click without intercepting hover',async()=>{
+    const f=await fixture();
+    f.chartElement.dispatch('pointerdown',{button:0,pointerId:7,target:f.chartElement,clientX:150,clientY:250,preventDefault(){},stopPropagation(){}});
+    f.pointer('pointerup',f.svg,150,250);
+    assert.equal(f.popup.open,true);
+    assert.equal(f.group().getAttribute('data-selected'),'true');
+});
+
+test('rectangle fill, border and midpoint can be controlled independently',async()=>{
+    const f=await fixture(),capture=f.document.getElementById('drawing-input');
+    f.button('Rectangle zone').onclick();
+    f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
+    f.pointer('pointerdown',f.group(1).children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+    const input=label=>f.document.all().find(n=>n.getAttribute('aria-label')===label);
+    input('Fill color').value='#aa22cc';input('Zone fill').checked=false;
+    input('Zone border').checked=false;input('50% midpoint line').checked=true;
+    f.button('Apply drawing').onclick();await f.settle();
+    let zone=f.group(1);
+    assert.equal(zone.children[0].getAttribute('fill'),'none');
+    assert.equal(zone.children.filter(n=>n.tagName==='LINE').length,1,'only midpoint is visible');
+    assert.equal(zone.children.find(n=>n.tagName==='TEXT').textContent,'50%');
+    assert.equal(f.saved()[1].style.fillColor,'#aa22cc');
+    f.pointer('pointerdown',zone.children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+    input('Zone fill').checked=true;f.button('Apply drawing').onclick();await f.settle();
+    assert.equal(f.group(1).children[0].getAttribute('fill'),'#aa22cc');
+    assert.equal(f.saved()[1].style.borderEnabled,false);
+    f.series.priceToCoordinate=p=>1000-Math.log(p)*100;f.data.subscriber();f.flush();
+    const midpoint=f.group(1).children.find(n=>n.tagName==='LINE');
+    assert.equal(Number(midpoint.getAttribute('y1')),1000-Math.log(850)*100,'50% is the arithmetic price midpoint on logarithmic scales');
+});
+
+test('saved layers survive edits and a selected drawing cannot block new placement',async()=>{
+    const f=await fixture();
+    f.pointer('pointerdown',f.group().children[1],150,250);f.pointer('pointerup',f.svg,150,250);
+    let layer=f.document.all().find(n=>n.getAttribute('aria-label')==='Drawing layer');
+    layer.value='background';f.button('Apply drawing layer').onclick();await f.settle();
+    assert.equal(f.saved()[0].layer,'background');
+    assert.equal(f.group().getAttribute('data-layer'),'background');
+    f.button('Rectangle zone').onclick();f.flush();
+    assert.equal(f.group().getAttribute('data-selected'),'false');
+    const capture=f.document.getElementById('drawing-input');
+    f.pointer('pointerdown',capture,150,250);f.pointer('pointerdown',capture,300,350);await f.settle();
+    assert.equal(f.saved().length,2);
+    assert.equal(f.saved()[1].type,'rectangle');
+    assert.equal(f.saved()[0].layer,'background');
 });

@@ -251,6 +251,15 @@
       "Section_1_Global_Core",
       "Section_1_Global_Core.memory_storage.Storage",
       "Section_1_Global_Core.memory_storage.market_data.update_klines"
+    ],
+    "Section_15_Execution_Bot/__main__.py": [
+      "Section_1_Global_Core.paths"
+    ],
+    "Section_13_Development/tests/test_range_volume_profile.py": [
+      "Section_1_Global_Core"
+    ],
+    "Section_13_Development/tests/test_market_changes_gateway.py": [
+      "Section_1_Global_Core.memory_storage.Storage"
     ]
   }
 }

@@ -7,6 +7,7 @@ import * as admin from "./admin_controls.js";
 import {normalizeMomentum,SOUNDS} from '../../overlays/markers/preferences.js';
 import {renderNotificationSettings,renderSoundSettings,renderCoinDelivery} from '../alerts/index.js';
 import {renderAdcnMemory} from './adcn.js';
+import {normalizeSessionBreaks,ZONES} from '../../overlays/session_breaks/preferences.js';
 import {normalizeCandleStyle} from './candle_style.js';
 export const name = "settings";
 const STORAGE = "tradingbot.chart-settings.v1";
@@ -34,6 +35,7 @@ function validated(value) {
     result.outputs = migrateStyles(value);
     result.hiddenFeatures=hiddenFeatures(value.hiddenFeatures,result.outputs);
     result.candleStyle=normalizeCandleStyle(value.candleStyle);
+    result.sessionBreaks=normalizeSessionBreaks(value.sessionBreaks);
     result.hud = normalizeHud(value.hud);
     result.momentumSounds=normalizeMomentum(value.momentumSounds);
     const lower=Number(value.rsiLevels?.lower??30), upper=Number(value.rsiLevels?.upper??70);
@@ -49,6 +51,7 @@ function apply() {
     config.display = { ...config.display, candles: saved.candles, markers: saved.markers, ema50: saved.ema };
     config.featureStyles = saved.outputs;
     config.candleStyle=saved.candleStyle;
+    config.sessionBreaks=saved.sessionBreaks;
     config.ema = { periods: PERIODS.filter(p => saved.outputs[`ema${p}`].visible) };
     config.hiddenFeatures=saved.hiddenFeatures;
     renderLegend(saved,changeDisplayedFeature);
@@ -369,6 +372,13 @@ function render() {
         admin.account(content, render);
     } else if (section === "general") {
         toggle("Show BUY / SELL markers", "markers");
+        const enabledRow=el('label','Daily session breaks ',content,'settings-row');
+        const enabled=el('input','',enabledRow);enabled.type='checkbox';enabled.checked=draft.sessionBreaks.enabled;enabled.setAttribute('aria-label','Daily session breaks');
+        enabled.onchange=()=>draft.sessionBreaks.enabled=enabled.checked;
+        const zoneRow=el('label','Session timezone ',content,'settings-row'),zone=el('select','',zoneRow);zone.setAttribute('aria-label','Session timezone');
+        for(const tz of ZONES){const option=el('option',tz,zone);option.value=tz;}zone.value=draft.sessionBreaks.timezone;zone.onchange=()=>draft.sessionBreaks.timezone=zone.value;
+        const colorRow=el('label','Session separator color ',content,'settings-row'),color=el('input','',colorRow);color.type='color';color.value=draft.sessionBreaks.color;color.setAttribute('aria-label','Session separator color');color.onchange=()=>draft.sessionBreaks.color=color.value;
+        note('Session breaks mark each new calendar day on intraday charts. UTC is the default; crypto markets continue trading across these lines.');
         note("Chart preferences apply when you choose Apply and are saved in this browser.");
     } else if (section === "candles") {
         const nav=el('nav','',content,'settings-subtabs');

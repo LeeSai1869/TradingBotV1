@@ -610,3 +610,34 @@ def recover_decision_evidence(symbol,interval,*,deadline=None):
     """Worker bridge: bounded recovery of missing historical decision snapshots."""
     from .decision_evidence import recover_one
     return recover_one(symbol,interval,deadline=deadline)
+
+
+def read_price_changes(symbols,period,*,now=None):
+    """Public committed close/reference changes; storage stays Core-owned."""
+    from .market_changes import snapshot
+    return snapshot(symbols,period,now=now)
+
+
+def price_change_periods():
+    from .market_changes import PERIODS
+    return dict(PERIODS)
+
+
+def read_range_volume_profile(symbol,interval,start,end,bins=48,value_area=70):
+    from .range_volume_profile import snapshot
+    return snapshot(symbol,interval,start,end,bins,value_area)
+
+
+def calculate_range_volume_profile(rows,bins=48,value_area=.7):
+    from .range_volume_profile import calculate
+    return calculate(rows,bins,value_area)
+
+
+def preview_base_emas(symbol,interval,client):
+    from .memory_storage.Storage.ema_reads import preview
+    return preview(symbol,interval,client)
+
+
+def certified_ema_fields():
+    from .memory_storage.Storage.ema_reads import FIELDS
+    return FIELDS
