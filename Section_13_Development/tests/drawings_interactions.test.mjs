@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {TOOLS,fibLevels,normalizeDrawings} from '../../Section_11_UI_UX/controls/drawings/geometry.js';
+import {TOOLS,fibLevels,normalizeDrawings,hitDrawing} from '../../Section_11_UI_UX/controls/drawings/geometry.js';
 
 class Element {
     constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.dataset={};this.style={};this.listeners={};this.hidden=false;this.open=false;this.captures=new Set();}
@@ -46,7 +46,7 @@ async function fixture(){
     const requests=[],raf=[],series={coordinateToPrice:y=>1000-y,priceToCoordinate:p=>1000-p,priceFormatter:()=>({format:String})};
     const chart={options:()=>options,applyOptions:value=>{options={...options,...structuredClone(value)};},timeScale:()=>({coordinateToLogical:x=>x/10,timeToCoordinate:t=>(t-1000)/3600*10,options:()=>({barSpacing:10}),width:()=>1000,subscribeVisibleLogicalRangeChange(){}}),panes:()=>[{getHTMLElement:()=>chartElement,getHeight:()=>700}],subscribeCrosshairMove(){}};
     const window={DataCache:data,AppSession:{username:'admin'},innerWidth:1400,innerHeight:900,addEventListener(){}};
-    const context=vm.createContext({window,document,TOOLS,fibLevels,normalizeDrawings,getSeries:()=>series,structuredClone,AbortController,console,localStorage:{},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:fn=>{raf.push(fn);return raf.length;},ResizeObserver:class{observe(){}unobserve(){}},fetch:async(url,init)=>{
+    const context=vm.createContext({window,document,TOOLS,fibLevels,normalizeDrawings,hitDrawing,getSeries:()=>series,structuredClone,AbortController,console,localStorage:{},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:fn=>{raf.push(fn);return raf.length;},ResizeObserver:class{observe(){}unobserve(){}},fetch:async(url,init)=>{
         if(init?.method==='POST'){
             if(failNext){failNext=false;return {ok:false,status:503,json:async()=>({error:'Temporary drawing storage failure'})};}
             const packet=JSON.parse(init.body);assert.equal(packet.revision,revision);saved=packet.drawings;revision++;requests.push(packet);
@@ -125,7 +125,7 @@ test('rectangle interiors and Fibonacci legs can be selected and dragged',async(
         await f.settle();
     }
     assert.equal(f.saved().length,3);
-    const rectangle=f.group(1).children[0];assert.equal(rectangle.getAttribute('pointer-events'),'all');
+    const rectangle=f.group(1).children[0];assert.equal(rectangle.getAttribute('pointer-events'),'none','unselected rectangle must not intercept the crosshair');
     f.pointer('pointerdown',rectangle,350,150);f.pointer('pointermove',f.svg,360,160);f.pointer('pointerup',f.svg,360,160);await f.settle();
     assert.equal(f.saved()[1].anchors[0].price,890);
     const leg=f.group(2).children[1];assert.equal(leg.getAttribute('class'),'drawing-hit');
@@ -152,4 +152,12 @@ test('failed drawing saves remain recoverable from inside the compact menu',asyn
     f.button('Drawings').onclick();const retry=f.button('Retry saving drawings');assert.equal(retry.parent,f.menu);
     retry.onclick();await f.settle();assert.equal(f.requests.length,1);assert.equal(f.saved()[0].anchors[0].price,780);
     assert.equal(f.button('Trend line').disabled,false);assert.equal(f.menu.hidden,true);
+});
+
+ test('unselected drawings are selected by chart click without intercepting hover',async()=>{
+    const f=await fixture();
+    f.chartElement.dispatch('pointerdown',{button:0,pointerId:7,target:f.chartElement,clientX:150,clientY:250,preventDefault(){},stopPropagation(){}});
+    f.pointer('pointerup',f.svg,150,250);
+    assert.equal(f.popup.open,true);
+    assert.equal(f.group().getAttribute('data-selected'),'true');
 });

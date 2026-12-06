@@ -43,6 +43,11 @@ async def exercise(base,library):
                 await page.get_by_role('button',name='Retry saving drawings',exact=True).click()
                 await page.wait_for_function("document.querySelector('.drawing-notice').textContent==='Drawings saved to your account.'")
         assert await overlay.locator(':scope > g').count()==5
+        # A previously unselected line must not steal the native price crosshair.
+        await page.evaluate("window.drawingHover=[];Canvas.chart.subscribeCrosshairMove(e=>{if(e.point)drawingHover.push(e.point.y)})")
+        await page.mouse.move(chart['x']+490,chart['y']+280);await settle(page)
+        assert await page.evaluate('drawingHover.length>0')
+        assert await page.evaluate("([x,y])=>!document.elementFromPoint(x,y).closest('#drawing-overlay')",[chart['x']+490,chart['y']+280])
         await click(490,280);await settle(page)
         popup=page.get_by_role('dialog',name='Drawing style')
         await popup.wait_for()
@@ -70,7 +75,12 @@ async def exercise(base,library):
         await second.locator('#interval').select_option('1m')
         await second.wait_for_function("DataCache.timeframe==='1m' && !DataCache.loading && DataCache.bars.length>0")
         await settle(second)
-        assert await second.locator('#drawing-overlay > g').count()==1
+        # Only the all-timeframe line is eligible. It may be outside the 1m
+        # viewport: the fixture's 1m history covers a shorter date range.
+        assert await second.locator('#drawing-overlay > g').count()<=1
+        assert await second.locator('#drawing-overlay > g:not([data-type="line"])').count()==0
+        saved=await second.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())")
+        assert saved['drawings'][0]['timeframes']==[]
         # Another account cannot retrieve these drawings.
         admin=await browser.new_context();await admin.route('https://unpkg.com/**',lambda route:route.fulfill(path=str(library),content_type='application/javascript'))
         third=await admin.new_page();await third.goto(base);await sign_in(third,'admin')

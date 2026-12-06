@@ -263,7 +263,8 @@ button:hover { background: #333; }
 .drawing-tools button {display:flex;align-items:center;gap:10px;flex-shrink:0;padding:0 10px;text-align:left;}
 #drawing-overlay {position:absolute;left:0;top:0;z-index:24;overflow:hidden;pointer-events:none;touch-action:none;}
 #drawing-overlay[data-active="true"] {pointer-events:auto;cursor:crosshair;}
-#drawing-overlay .drawing-hit {pointer-events:stroke;cursor:move;}
+#drawing-overlay .drawing-hit {pointer-events:none;}
+#drawing-overlay g[data-selected="true"] .drawing-hit {pointer-events:stroke;cursor:move;}
 #drawing-overlay .drawing-handle {pointer-events:all;cursor:grab;}
 #drawing-overlay .drawing-body {cursor:move;}
 .drawing-instructions {font-size:11px;color:#aaa;max-width:250px;}

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 from . import auth, admin_routes
 from Section_1_Global_Core.data_policy import INTERVALS
 
-TOOLS={'line':2,'rectangle':2,'horizontal':1,'retracement':2,'extension':3}
+TOOLS={'line':2,'rectangle':2,'horizontal':1,'retracement':2,'extension':3,'volume_profile':2}
 
 def connection():
     conn=sqlite3.connect(auth.USERS_FILE.with_name('drawings.sqlite3'),timeout=5)
@@ -33,11 +33,13 @@ def validate(items):
         if not isinstance(style,dict) or not re.fullmatch(r'#[a-fA-F0-9]{6}',style.get('color','#58b9ff')) or style.get('width',2) not in (1,2,3,4) or style.get('pattern','solid') not in ('solid','dashed','dotted'):raise ValueError('Invalid drawing style')
         opacity=style.get('fillOpacity',.1)
         if isinstance(opacity,bool) or not isinstance(opacity,(int,float)) or not 0<=opacity<=1:raise ValueError('Invalid fill opacity')
+        profile=d.get('profile',{})
+        if not isinstance(profile,dict) or type(profile.get('bins',48)) is not int or not 8<=profile.get('bins',48)<=200 or type(profile.get('valueArea',70)) is not int or not 1<=profile.get('valueArea',70)<=100:raise ValueError('Invalid volume profile settings')
         frames=d.get('timeframes',[])
         if not isinstance(frames,list) or len(frames)>len(INTERVALS) or any(f not in INTERVALS for f in frames) or len(set(frames))!=len(frames):raise ValueError('Invalid timeframes')
         result.append({'type':d['type'],'anchors':[{k:a[k] for k in ('time','offset','price')} for a in anchors],
             'style':{'color':style.get('color','#58b9ff'),'width':style.get('width',2),'pattern':style.get('pattern','solid'),'fillOpacity':opacity},
-            'locked':d.get('locked') is True,'timeframes':frames})
+            'locked':d.get('locked') is True,'timeframes':frames,**({'profile':{'bins':profile.get('bins',48),'valueArea':profile.get('valueArea',70)}} if d['type']=='volume_profile' else {})})
     return result
 
 def handle_get(path,query,server):
