@@ -1,7 +1,8 @@
+import {getSeries} from '../../overlays/candles/index.js';
 import {formatValue} from '../../web_root/value_format.js';
 import {formatTurnover, isUSDT, turnover} from '../../web_root/quote_volume.js';
 export const name='candle_details';
-let box, cache, hoverTime=null, positions=new Map(), lastBar, lastPrevious, lastEmaStyle;
+let box, cache, hoverTime=null, positions=new Map(), lastBar, lastPrevious, lastEmaStyle,lastValues;
 const EMA_PERIODS=[7,25,50,100,200,300];
 function render(){
     if(!box || !cache)return;
@@ -12,8 +13,9 @@ function render(){
     const previous = bars[index-1];
     const config=window.Composer?.config||{};
     const emaStyle=JSON.stringify([config.display?.ema50,config.ema,EMA_PERIODS.map(p=>config.featureStyles?.[`ema${p}`])]);
-    if (bar === lastBar && previous === lastPrevious && emaStyle===lastEmaStyle) return;
-    lastEmaStyle=emaStyle;
+    const values=JSON.stringify([bar.open_time,bar.client,previous?.client.close,EMA_PERIODS.map(p=>bar.features?.[`ema${p}`])]);
+    if (values===lastValues && bar === lastBar && previous === lastPrevious && emaStyle===lastEmaStyle) return;
+    lastEmaStyle=emaStyle;lastValues=values;
     lastBar=bar;lastPrevious=previous;
     const candle=bar.client;
     const change=previous?.client.close?((candle.close-previous.client.close)/previous.client.close)*100:null;
@@ -32,7 +34,8 @@ function render(){
             const value=bar.features?.[`ema${period}`];
             const label=document.createElement('span');label.dataset.emaPeriod=period;
             label.style.color=style?.color||config.ema?.color||'#f5c542';
-            label.textContent=`EMA ${period} ${formatValue(value,`features.ema${period}`)}`;
+            const formatted=Number.isFinite(value)?(getSeries()?.priceFormatter?.().format(value)??String(value)):'—';
+            label.textContent=`EMA ${period} ${formatted}`;
             label.title=Number.isFinite(value)?`EMA ${period} · selected candle`:`EMA ${period} unavailable for this candle`;
             emas.append(label);
         }

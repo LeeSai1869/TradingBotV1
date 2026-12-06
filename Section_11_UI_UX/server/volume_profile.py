@@ -44,7 +44,11 @@ def snapshot(symbol,interval,latest,epoch):
         if not math.isclose(floor+(poc+.5)*size,levels['vp_poc'],rel_tol=1e-10,abs_tol=1e-10):return waiting('Stored histogram does not match its POC level')
         bins=[{'low':floor+i*size,'high':floor+(i+1)*size,'volume':v,
                'node':'high' if v>=maximum*.7 else 'low' if v<=maximum*.3 else 'normal'} for i,v in enumerate(volumes)]
-        result={'status':'ready','as_of':row[0],'lookback':lookback,'value_area_pct':params['vpValueAreaPct'],'bins':bins,'levels':levels}
+        from Section_1_Global_Core.global_packet import read_profile_candle_split
+        split=read_profile_candle_split(symbol,interval,row[0],bins,lookback)
+        if split:
+            for bin,directions in zip(bins,split):bin.update(directions)
+        result={'volume_split':'up/down candle estimate' if split else 'unavailable','status':'ready','as_of':row[0],'lookback':lookback,'value_area_pct':params['vpValueAreaPct'],'bins':bins,'levels':levels}
         _CACHE[key]=result
         while len(_CACHE)>16:_CACHE.popitem(last=False)
         return {**result,**freshness}

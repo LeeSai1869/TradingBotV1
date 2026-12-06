@@ -36,7 +36,10 @@ class Profile {
                 if(!box||box.top+box.height<0||box.top>mediaSize.height)continue;
                 const style=config[row.key];
                 context.save();context.fillStyle=style.color;context.globalAlpha=style.opacity/100;
-                context.fillRect(box.left,box.top,box.width,box.height);context.restore();
+                if(Number.isFinite(row.up_volume)&&Number.isFinite(row.down_volume)&&row.volume>0){
+                    const up=box.width*row.up_volume/row.volume;context.fillStyle='#26a69a';context.fillRect(box.left,box.top,up,box.height);
+                    context.fillStyle='#ef5350';context.fillRect(box.left+up,box.top,box.width-up,box.height);
+                }else context.fillRect(box.left,box.top,box.width,box.height);context.restore();
             }
         });
     }
@@ -55,7 +58,7 @@ export function update(chart,data){
     profile=enabled&&candidate?.status==='ready'&&(matching||updating)?candidate:null;
     status.hidden=!enabled;
     const stamp=time=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(time))+' PKT';
-    status.title=profile?`Volume profile · ${profile.lookback} closed candles · source candle ${stamp(profile.as_of)}${profile.stale?`; updating toward ${stamp(profile.requested_time)}`:''}`:(candidate?.reason||'Waiting for closed-candle volume profile');
+    status.title=profile?`Volume profile · ${profile.lookback} closed candles · up/down candle volume estimate · source candle ${stamp(profile.as_of)}${profile.stale?`; updating toward ${stamp(profile.requested_time)}`:''}`:(candidate?.reason||'Waiting for closed-candle volume profile');
     status.textContent=profile?`VP · ${profile.lookback}${profile.stale?' · updating':''}`:'VP · —';
     primitive.requestUpdate?.();
 }

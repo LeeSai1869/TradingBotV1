@@ -47,7 +47,7 @@ async function fixture(){
     let saved=[{type:'line',anchors:[{time:37000,offset:0,price:800},{time:73000,offset:0,price:700}],style:{color:'#58b9ff',width:2,pattern:'dashed',fillOpacity:.1},locked:false,timeframes:['1h']}];
     const requests=[],raf=[],series={coordinateToPrice:y=>1000-y,priceToCoordinate:p=>1000-p,priceFormatter:()=>({format:String})};
     const chart={options:()=>options,applyOptions:value=>{options={...options,...structuredClone(value)};},timeScale:()=>({coordinateToLogical:x=>x/10,timeToCoordinate:t=>(t-1000)/3600*10,options:()=>({barSpacing:10}),width:()=>1000,subscribeVisibleLogicalRangeChange(){}}),panes:()=>[{getHTMLElement:()=>chartElement,getHeight:()=>700}],subscribeCrosshairMove(){}};
-    const window={DataCache:data,AppSession:{username:'admin'},innerWidth:1400,innerHeight:900,addEventListener(){}};
+    const window={DataCache:data,AppSession:{username:'admin'},innerWidth:1400,innerHeight:900,confirm:()=>true,addEventListener(){}};
     const context=vm.createContext({window,document,TOOLS,fibLevels,normalizeDrawings,hitDrawing,DrawingBackground,getSeries:()=>series,structuredClone,AbortController,console,localStorage:{},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:fn=>{raf.push(fn);return raf.length;},ResizeObserver:class{observe(){}unobserve(){}},fetch:async(url,init)=>{
         if(init?.method==='POST'){
             if(failNext){failNext=false;return {ok:false,status:503,json:async()=>({error:'Temporary drawing storage failure'})};}
@@ -65,7 +65,7 @@ async function fixture(){
     function pointer(type,target,x,y){const event={button:0,pointerId:7,target,clientX:x,clientY:y,preventDefault(){},stopPropagation(){}};if(type==='pointerdown')document.dispatch(type,event);svg.dispatch(type,event);flush();}
     function key(value,extra={}){const event={key:value,target:document.body,preventDefault(){this.prevented=true;},...extra};document.dispatch('keydown',event);flush();return event;}
     function group(index=0){return svg.children.find(n=>n.dataset.drawing===String(index));}
-    return {document,toolbar,chartElement,svg,popup,menu,button,pointer,key,group,settle,flush,data,series,original,options:()=>options,saved:()=>saved,requests,failSave:()=>failNext=true};
+    return {window,document,toolbar,chartElement,svg,popup,menu,button,pointer,key,group,settle,flush,data,series,original,options:()=>options,saved:()=>saved,requests,failSave:()=>failNext=true};
 }
 
 test('one toolbar button contains all tools including both Fibonacci tools and dismisses outside',async()=>{
@@ -201,4 +201,25 @@ test('saved layers survive edits and a selected drawing cannot block new placeme
     assert.equal(f.saved().length,2);
     assert.equal(f.saved()[1].type,'rectangle');
     assert.equal(f.saved()[0].layer,'background');
+});
+
+ test('delete works with drawing toolbar open and locked drawings require confirmation',async()=>{
+    const f=await fixture();
+    f.pointer('pointerdown',f.group().children[1],150,250);f.pointer('pointerup',f.svg,150,250);
+    const lock=f.document.all().find(n=>n.getAttribute('aria-label')==='Lock position');lock.checked=true;
+    f.button('Apply drawing').onclick();await f.settle();
+    f.pointer('pointerdown',f.group().children[1],150,250);
+    let confirmations=0;f.window.confirm=()=>{confirmations++;return false;};
+    f.key('Backspace');await f.settle();assert.equal(f.saved().length,1);
+    f.window.confirm=()=>{confirmations++;return true;};f.key('Delete');await f.settle();
+    assert.equal(confirmations,2);assert.equal(f.saved().length,0);assert.equal(f.popup.open,false);
+});
+
+ test('Command copy also supplies the native clipboard payload',async()=>{
+    const f=await fixture();let copied;
+    f.window.navigator={clipboard:{writeText:async value=>{copied=value;}}};
+    f.pointer('pointerdown',f.group().children[1],150,250);f.pointer('pointerup',f.svg,150,250);
+    f.key('c',{metaKey:true});
+    assert.equal(JSON.parse(copied).format,'tradingbot-drawing-v1');
+    assert.equal(JSON.parse(copied).drawing.type,'line');
 });

@@ -1,13 +1,22 @@
-import {getSeries} from '../candles/index.js';
 import {normalizeSessionBreaks,sessionStarts} from './preferences.js';
 export const name='session_breaks';
-let primitive;
+let primitive,chart,overlay,frame=0;
+const NS='http://www.w3.org/2000/svg';
+function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint();});}
+function paint(){
+    if(!overlay||!chart)return;
+    const width=chart.timeScale().width(),height=chart.panes().reduce((sum,pane)=>sum+pane.getHeight(),0);
+    Object.assign(overlay.style,{left:(chart.priceScale('left').width()||0)+'px',width:width+'px',height:height+'px'});
+    overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);overlay.replaceChildren();
+    for(const time of primitive.times||[]){
+        const x=chart.timeScale().timeToCoordinate(time);if(x==null||x<0||x>width)continue;
+        const line=document.createElementNS(NS,'line');
+        for(const [key,value] of Object.entries({x1:x,y1:0,x2:x,y2:height,stroke:primitive.config.color,'stroke-width':1,'stroke-dasharray':'1 4','pointer-events':'none'}))line.setAttribute(key,value);
+        overlay.append(line);
+    }
+}
 export class SessionBreaks {
-    attached({chart,requestUpdate}){this.chart=chart;this.requestUpdate=requestUpdate;}
-    detached(){this.chart=null;this.requestUpdate=null;}
-    paneViews(){return [this];}
-    renderer(){return this;}
-    zOrder(){return 'bottom';}
+    attached({chart:instance,requestUpdate}){this.chart=instance;this.requestUpdate=requestUpdate;}
     set(data,options){
         const config=normalizeSessionBreaks(options),bars=data.bars||[];
         const key=JSON.stringify([data.symbol,data.timeframe,data._barsVersion,bars.length,bars[0]?.time,bars.at(-1)?.time,config]);
@@ -15,14 +24,13 @@ export class SessionBreaks {
         this.times=config.enabled&&/^\d+[mh]$/.test(data.timeframe)?sessionStarts(bars,config.timezone):[];
         this.requestUpdate?.();
     }
-    draw(target){
-        if(!this.times?.length||!this.chart)return;
-        target.useMediaCoordinateSpace(({context:c,mediaSize})=>{
-            c.save();c.strokeStyle=this.config.color;c.lineWidth=1;c.setLineDash([3,5]);c.beginPath();
-            for(const time of this.times){const x=this.chart.timeScale().timeToCoordinate(time);if(x!=null&&x>=0&&x<=mediaSize.width){c.moveTo(x,0);c.lineTo(x,mediaSize.height);}}
-            c.stroke();c.restore();
-        });
-    }
 }
-export function mount(){primitive=new SessionBreaks();getSeries()?.attachPrimitive(primitive);}
-export function update(chart,data){primitive?.set(data,window.Composer?.config.sessionBreaks);}
+export function mount(instance){
+    chart=instance;primitive=new SessionBreaks();primitive.attached({chart,requestUpdate:schedule});
+    overlay=document.createElementNS(NS,'svg');overlay.id='session-break-lines';overlay.setAttribute('aria-hidden','true');
+    Object.assign(overlay.style,{position:'absolute',top:'0',pointerEvents:'none',zIndex:'22',overflow:'hidden'});
+    document.getElementById('chart').append(overlay);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(schedule);
+    new ResizeObserver(schedule).observe(document.getElementById('chart'));
+}
+export function update(instance,data){primitive?.set(data,window.Composer?.config.sessionBreaks);}

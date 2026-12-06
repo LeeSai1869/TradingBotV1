@@ -641,3 +641,8 @@ def preview_base_emas(symbol,interval,client):
 def certified_ema_fields():
     from .memory_storage.Storage.ema_reads import FIELDS
     return FIELDS
+
+
+def read_profile_candle_split(symbol,interval,through,bins,lookback):
+    from .range_volume_profile import split_stored_bins
+    return split_stored_bins(symbol,interval,through,bins,lookback)

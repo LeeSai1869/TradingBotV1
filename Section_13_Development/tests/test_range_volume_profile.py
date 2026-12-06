@@ -24,9 +24,9 @@ class RangeProfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'raw.db'
             conn=sqlite3.connect(path)
-            conn.execute('CREATE TABLE klines (symbol,interval,open_time,close_time,low,high,volume)')
-            conn.executemany('INSERT INTO klines VALUES (?,?,?,?,?,?,?)',[
-                ('BTCUSDT','5m',i*300000,(i+1)*300000-1,10,20,100) for i in range(10)])
+            conn.execute('CREATE TABLE klines (symbol,interval,open_time,close_time,low,high,volume,open,close)')
+            conn.executemany('INSERT INTO klines VALUES (?,?,?,?,?,?,?,?,?)',[
+                ('BTCUSDT','5m',i*300000,(i+1)*300000-1,10,20,100,12,18) for i in range(10)])
             conn.commit();conn.close();before=path.read_bytes()
             with patch.object(source.klines_store,'DB_PATH',path),patch.object(source.time,'time',return_value=1800):
                 result=range_profile.snapshot('BTCUSDT','5m',300000,2700000,8)
@@ -55,3 +55,27 @@ class RangeProfileTests(unittest.TestCase):
                       'symbol=BTCUSDT&interval=5m&start=0&end=1&bins=999',
                       'symbol=BTCUSDT&interval=invalid&start=0&end=1']:
             self.assertEqual(routes.handle_get('/api/range_volume_profile',query,None)[0],400)
+
+    def test_directional_bins_conserve_volume_without_claiming_aggressor_data(self):
+        result=range_profile.calculate([(0,0,8,80,1,7),(1,0,8,40,7,1)],8)
+        self.assertEqual(result['total_volume'],120)
+        self.assertAlmostEqual(sum(b['up_volume'] for b in result['bins']),80)
+        self.assertAlmostEqual(sum(b['down_volume'] for b in result['bins']),40)
+        for b in result['bins']:self.assertAlmostEqual(b['up_volume']+b['down_volume'],b['volume'])
+        self.assertIn('not aggressor',result['volume_split'])
+
+    def test_native_histogram_split_matches_original_allocation_or_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'raw.db'
+            conn=sqlite3.connect(path)
+            conn.execute('CREATE TABLE klines(symbol,interval,open_time,low,high,volume,open,close)')
+            conn.executemany('INSERT INTO klines VALUES (?,?,?,?,?,?,?,?)',[
+                ('BTCUSDT','5m',0,0,4,40,0,4),('BTCUSDT','5m',300000,1,2,20,2,1)])
+            conn.commit();conn.close()
+            bins=[{'low':i,'high':i+1,'volume':v} for i,v in enumerate([10,20,20,10])]
+            with patch.object(source.klines_store,'DB_PATH',path):
+                result=source.split_stored_bins('BTCUSDT','5m',300000,bins,2)
+                self.assertEqual([b['up_volume'] for b in result],[10,10,10,10])
+                self.assertEqual([b['down_volume'] for b in result],[0,10,10,0])
+                bins[0]['volume']=999
+                self.assertIsNone(source.split_stored_bins('BTCUSDT','5m',300000,bins,2))

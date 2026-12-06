@@ -73,16 +73,15 @@ async def exercise(base,library):
         await draw('Fib retracement',[(x-50,y+100),(x+50,y+160)])
         labels=await page.locator('#drawing-overlay g[data-type=retracement] text').evaluate_all("nodes=>nodes.map(n=>({anchor:n.getAttribute('text-anchor'),x:+n.getAttribute('x')}))")
         assert labels and all(label['anchor']=='end' for label in labels)
-        await page.evaluate('''async()=>{
-            const {SessionBreaks}=await import('/overlays/session_breaks/index.js');
-            const original=SessionBreaks.prototype.draw;
-            SessionBreaks.prototype.draw=function(target){window.sessionDrawTimes=this.times||[];return original.call(this,target)};
-        }''')
         await page.get_by_role('button',name='Open settings',exact=True).click()
         await page.get_by_label('Daily session breaks',exact=True).check()
         assert await page.get_by_label('Session timezone',exact=True).input_value()=='UTC'
         await page.locator('.settings-apply').click()
-        await page.wait_for_function('window.sessionDrawTimes?.length>0')
+        await page.wait_for_function("document.querySelectorAll('#session-break-lines line').length>0")
+        await page.evaluate("()=>{Composer.config.featureStyles.rsi.visible=true;Composer.updateAll(Canvas.chart,{...DataCache,bars:DataCache.renderBars},'settings')}")
+        await settle(page)
+        assert await page.locator('#session-break-lines line').first.get_attribute('stroke-dasharray')=='1 4'
+        assert await page.evaluate("+document.querySelector('#session-break-lines line').getAttribute('y2')>Canvas.chart.panes()[0].getHeight()")
         await page.reload();await sign_in(page,'user')
         await page.wait_for_function('window.Composer?.mounted && Composer.config.sessionBreaks?.enabled===true')
         assert await page.evaluate('Composer.config.sessionBreaks.timezone')=='UTC'

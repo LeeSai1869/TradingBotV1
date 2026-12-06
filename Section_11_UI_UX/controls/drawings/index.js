@@ -171,6 +171,7 @@ function render(){
         else if(d.type==='line')segment(a,b);
         else if(d.type==='volume_profile'){
             const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),packet=index<0?null:profileFor(d);
+            group.setAttribute('data-profile-status',packet?.status||'loading');
             if(packet?.status==='ready'){
                 const max=Math.max(...packet.bins.map(bin=>bin.volume));
                 const top=getSeries().priceToCoordinate(packet.bins.at(-1).high),bottom=getSeries().priceToCoordinate(packet.bins[0].low);
@@ -179,16 +180,19 @@ function render(){
                 node('rect',{x:left,y:top,width:right-left,height:bottom-top,fill:color,'fill-opacity':.04,'pointer-events':'none'},group);
                 for(const bin of packet.bins){
                     const y=getSeries().priceToCoordinate(bin.high),low=getSeries().priceToCoordinate(bin.low);if(y==null||low==null)continue;
-                    node('rect',{x:left,y,width:(right-left)*.45*bin.volume/max,height:Math.max(1,low-y),fill:color,'fill-opacity':bin.value_area?.55:.2,'pointer-events':'none'},group);
+                    const rowWidth=(right-left)*.45*bin.volume/max;
+                    const up=Number.isFinite(bin.up_volume)&&bin.volume>0?rowWidth*bin.up_volume/bin.volume:rowWidth/2;
+                    node('rect',{x:left,y,width:up,height:Math.max(1,low-y),fill:'#26a69a','fill-opacity':bin.value_area?.65:.35,'pointer-events':'none','data-volume-side':'up'},group);
+                    node('rect',{x:left+up,y,width:Math.max(0,rowWidth-up),height:Math.max(1,low-y),fill:'#ef5350','fill-opacity':bin.value_area?.65:.35,'pointer-events':'none','data-volume-side':'down'},group);
                 }
                 segment({x:left,y:top},{x:left,y:bottom});segment({x:right,y:top},{x:right,y:bottom});
                 for(const [key,label] of [['poc','POC'],['va_high','VAH'],['va_low','VAL']]){
                     const price=packet.levels[key],y=getSeries().priceToCoordinate(price);if(y==null)continue;
-                    stroke({x:left,y},{x:right,y},group,key==='poc'?'#f5c542':color,false,{width:key==='poc'?3:1,pattern:key==='poc'?'solid':'dashed'});
+                    const levelLine=stroke({x:left,y},{x:right,y},group,key==='poc'?'#f5c542':color,false,{width:style.width||1,pattern:key==='poc'?'solid':'dashed'});levelLine.setAttribute('data-profile-level',key);
                     if(hit)hitRegions.push({index,a:{x:left,y},b:{x:right,y}});
-                    node('text',{x:left+5,y:y-4,fill:key==='poc'?'#f5c542':color,'font-size':11,'pointer-events':'none'},group,`${label} ${getSeries().priceFormatter().format(price)}`);
+                    if(d.profile?.showLabels)node('text',{x:left+5,y:y-4,fill:key==='poc'?'#f5c542':color,'font-size':11,'pointer-events':'none'},group,`${label} ${getSeries().priceFormatter().format(price)}`);
                 }
-                node('text',{x:left+5,y:Math.max(14,top-8),fill:color,'font-size':11,'pointer-events':'none'},group,`Fixed range · ${packet.candles} candles · VA ${packet.value_area_pct}% · candle approximation${packet.has_gaps?' · gaps in stored data':''}`);
+                if(d.profile?.showLabels)node('text',{x:left+5,y:Math.max(14,top-8),fill:color,'font-size':11,'pointer-events':'none'},group,`Fixed range · ${packet.candles} candles · VA ${packet.value_area_pct}% · candle approximation${packet.has_gaps?' · gaps in stored data':''}`);
             }else{
                 segment(a,b);
                 node('text',{x:left+5,y:a.y-10,fill:color,'font-size':11,'pointer-events':'none'},group,packet?.reason||'Loading fixed-range volume profile…');
@@ -229,9 +233,13 @@ function render(){
     background.setShapes(backgroundShapes);
 }
 function local(event){const bounds=svg.getBoundingClientRect();return {x:event.clientX-bounds.left,y:event.clientY-bounds.top};}
-function copyDrawing(){
+function copyDrawing(event){
     if(selected<0||!drawings[selected])return;
-    clipboard=structuredClone(drawings[selected]);popup.close();feedback('Drawing copied. Use ⌘V / Ctrl+V to paste.');
+    clipboard=structuredClone(drawings[selected]);
+    const payload=JSON.stringify({format:'tradingbot-drawing-v1',drawing:clipboard});
+    if(event?.clipboardData)event.clipboardData.setData('text/plain',payload);
+    else window.navigator?.clipboard?.writeText(payload)?.catch(()=>{});
+    popup.close();chartHost.focus({preventScroll:true});feedback('Drawing copied. Use ⌘V / Ctrl+V to paste.');
 }
 function pasteDrawing(source=clipboard){
     if(!source||!state?.ready||state.error||drag)return;
@@ -323,6 +331,11 @@ function edit(){
     if(opacity){opacity.min=0;opacity.max=1;opacity.step=.05;}
     const bins=drawing.type==='volume_profile'?input(styling,'Profile price bins','number',drawing.profile?.bins||48):null;
     const valueArea=drawing.type==='volume_profile'?input(styling,'Value area percent','number',drawing.profile?.valueArea||70):null;
+    const profileLabels=bins?input(styling,'Show profile labels','checkbox',drawing.profile?.showLabels===true):null;
+    if(bins){const note=document.createElement('p');const packet=profileFor(drawing);
+        const total=side=>(packet.bins||[]).reduce((sum,bin)=>sum+(bin[side]||0),0);
+        const qty=value=>new Intl.NumberFormat('en-US',{maximumFractionDigits:4}).format(value);
+        note.textContent='Green: up-candle volume; red: down-candle volume. Candle estimate, not actual buyer/seller aggression.'+(packet.status==='ready'?` Up: ${qty(total('up_volume'))}; down: ${qty(total('down_volume'))} (base volume).`:'');styling.append(note);}
     if(bins){bins.min=8;bins.max=200;bins.step=1;valueArea.min=1;valueArea.max=100;valueArea.step=1;}
     const zone=drawing.type==='rectangle';
     const fill=zone?input(styling,'Zone fill','checkbox',style.fillEnabled!==false):null;
@@ -344,7 +357,7 @@ function edit(){
         const timeframes=all.checked?[]:choices.filter(box=>box.checked).map(box=>box.value);
         if(!all.checked&&!timeframes.length){explain('Choose at least one timeframe.');return;}
         if(bins&&(!Number.isInteger(Number(bins.value))||Number(bins.value)<8||Number(bins.value)>200||!Number.isInteger(Number(valueArea.value))||Number(valueArea.value)<1||Number(valueArea.value)>100)){explain('Choose 8–200 bins and a value area from 1–100%.');return;}
-        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
+        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value),showLabels:profileLabels.checked};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
         drawing.locked=locked.checked;drawing.timeframes=timeframes;drawing.layer=layer.value;
         void store();popup.close();schedule();
     }
@@ -353,10 +366,12 @@ function edit(){
     button(layerMenu,'Apply','Apply drawing layer',apply);
     button(actions,'Copy','Copy drawing',copyDrawing);
     button(actions,'Duplicate','Duplicate drawing',()=>pasteDrawing(drawing));
-    button(actions,'Delete','Delete drawing',()=>{
+    function deleteSelected(){
         if(!state?.ready||state.conflict){explain('Reload drawings from the Drawings menu before deleting.');return;}
-        remember();drawings.splice(selected,1);selected=-1;void store();popup.close();schedule();
-    });
+        if(drawing.locked&&!window.confirm('Delete this locked drawing?'))return;
+        remember();drawings.splice(selected,1);selected=-1;void store();popup.close();chartHost.focus({preventScroll:true});schedule();
+    }
+    button(actions,'Delete','Delete drawing',deleteSelected);
     form.onsubmit=event=>event.preventDefault();
     popup.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();popup.close();}};
     if(!popup.open)popup.show();
@@ -456,7 +471,7 @@ export function mount(instance){
     const textInput = target => target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName);
     const inChart = event => !textInput(event.target) && !document.querySelector('dialog[open]:not(.drawing-popup)');
     document.addEventListener('copy', event => {
-        if (inChart(event) && selected >= 0) { event.preventDefault(); copyDrawing(); }
+        if (inChart(event) && selected >= 0) { event.preventDefault(); copyDrawing(event); }
     }, true);
     document.addEventListener('paste', event => {
         if (inChart(event) && clipboard) { event.preventDefault(); pasteDrawing(); }
@@ -465,11 +480,11 @@ export function mount(instance){
         const typing = textInput(event.target);
         if(event.key==='Escape' && !document.querySelector('dialog[open]')){closeMenu();cancelDrag();selected=-1;mode();}
         if(inChart(event)&&(event.metaKey||event.ctrlKey)&&!event.altKey){
-            if(event.key.toLowerCase()==='c'&&selected>=0){event.preventDefault();copyDrawing();}
+            if(event.key.toLowerCase()==='c'&&selected>=0){event.preventDefault();copyDrawing(event);}
             if(event.key.toLowerCase()==='v'&&clipboard){event.preventDefault();pasteDrawing();}
         }
-        if((event.key==='Delete'||event.key==='Backspace') && selected>=0 && state?.ready && !state.error && !document.querySelector('dialog[open]') && !typing){
-            event.preventDefault();remember();drawings.splice(selected,1);selected=-1;store();schedule();
+        if((event.key==='Delete'||event.key==='Backspace') && selected>=0 && state?.ready && !state.error && !document.querySelector('dialog[open]:not(.drawing-popup)') && !typing){
+            event.preventDefault();if(drawings[selected].locked&&!window.confirm('Delete this locked drawing?'))return;remember();drawings.splice(selected,1);selected=-1;popup.close();store();chartHost.focus({preventScroll:true});schedule();
         }
     }, true);
     window.addEventListener('resize',closeMenu);window.addEventListener('blur',cancelDrag);toolbar.addEventListener('scroll',closeMenu,{passive:true});

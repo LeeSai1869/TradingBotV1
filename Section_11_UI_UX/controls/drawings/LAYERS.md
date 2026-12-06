@@ -21,3 +21,8 @@ panes clip the background to the price pane; it does not cover lower indicators.
 
 Fibonacci labels align to the right endpoint of each level (clamped to the visible
 price pane), including native background rendering.
+
+Drawing shortcuts work with the compact drawing toolbar open: Delete/Backspace
+removes the selection; locked drawings request confirmation. Ctrl+C/V and
+Command+C/V copy/paste within the chart; copy also supplies a native clipboard
+payload. Typing in input fields and other dialogs retains normal editing keys.

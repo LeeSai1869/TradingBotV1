@@ -19,8 +19,8 @@ async def exercise(base,library):
         await page.get_by_role('button',name='Drawings',exact=True).click()
         await page.get_by_role('button',name='Fixed range volume profile',exact=True).click()
         await click(350,250);await click(900,450)
-        await page.wait_for_function("document.querySelector('#drawing-overlay').textContent.includes('POC')")
-        assert 'candle approximation' in await page.locator('#drawing-overlay').text_content()
+        await page.wait_for_function("!!document.querySelector('[data-profile-status=ready]')")
+        assert not await page.locator('#drawing-overlay text').count()
         packet=await page.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())")
         assert len(packet['drawings'])==1 and packet['drawings'][0]['type']=='volume_profile'
         d=packet['drawings'][0];start,end=sorted(round(a['time']*1000) for a in d['anchors'])
@@ -42,7 +42,7 @@ async def exercise(base,library):
         await page.get_by_role('button',name='Apply drawing',exact=True).click()
         await page.wait_for_function("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json()).then(p=>p.drawings[0]?.profile?.bins===64)")
         await page.reload();await sign_in(page,'user')
-        await page.wait_for_function("document.querySelector('#drawing-overlay')?.textContent.includes('POC')")
+        await page.wait_for_function("!!document.querySelector('[data-profile-status=ready]')")
         assert (await page.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())"))['drawings'][0]['profile']['bins']==64
         await page.screenshot(path='/tmp/fixed-range-profile.png')
         assert not errors,errors

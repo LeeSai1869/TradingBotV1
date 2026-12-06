@@ -29,3 +29,11 @@ account. A timeframe change respects the drawing's saved visibility settings.
 Unselected drawing surfaces allow mouse hover through to the native chart, so
 price/time crosshairs and indicator readouts continue working. Click selection
 uses geometry hit testing; selected handles and drag surfaces remain editable.
+
+Profile display refinement: each price row has green up-candle and red down-candle
+volume segments. A doji splits equally. This is a candle-direction estimate, not
+aggressor buy/sell volume; the stored OHLCV source has no taker-side breakdown.
+The original total bin volume and POC/value-area calculation are unchanged.
+The Style panel reports estimated base-volume totals. Profile labels and the
+summary caption are off by default; **Show profile labels** enables them.
+**Drawing width** controls the POC thickness, including a 1-pixel setting.

@@ -13,25 +13,29 @@ def calculate(rows, bins=48, value_area=.7):
     floor=min(r[1] for r in rows);ceiling=max(r[2] for r in rows)
     if ceiling==floor:
         size=max(abs(floor)*1e-6,1e-8);floor-=size/2;ceiling+=size/2
-    size=(ceiling-floor)/bins;volumes=[0.0]*bins
-    for _,low,high,volume in rows:
+    size=(ceiling-floor)/bins;volumes=[0.0]*bins;up_volumes=[0.0]*bins
+    for row in rows:
+        _,low,high,volume=row[:4]
+        up_share=(1. if row[5]>row[4] else 0. if row[5]<row[4] else .5) if len(row)>=6 else .5
         if high==low:
-            volumes[min(bins-1,max(0,int((low-floor)/size)))]+=volume
+            index=min(bins-1,max(0,int((low-floor)/size)))
+            volumes[index]+=volume;up_volumes[index]+=volume*up_share
         else:
             first=max(0,min(bins-1,int((low-floor)/size)));last=max(0,min(bins-1,int((high-floor)/size)))
             for i in range(first,last+1):
                 overlap=max(0,min(high,floor+(i+1)*size)-max(low,floor+i*size))
-                volumes[i]+=volume*overlap/(high-low)
+                amount=volume*overlap/(high-low)
+                volumes[i]+=amount;up_volumes[i]+=amount*up_share
     total=sum(volumes)
     if total<=0:return {'status':'empty','bins':[],'reason':'No traded volume in this range'}
     poc=max(range(bins),key=volumes.__getitem__);left=right=poc;covered=volumes[poc]
     while covered<total*value_area and (left>0 or right<bins-1):
         if left>0 and (right==bins-1 or volumes[left-1]>=volumes[right+1]):left-=1;covered+=volumes[left]
         else:right+=1;covered+=volumes[right]
-    return {'status':'ready','method':'Candle-range approximation','candles':len(rows),'total_volume':total,
+    return {'status':'ready','method':'Candle-range approximation','volume_split':'Up/down candle estimate; not aggressor buy/sell volume','candles':len(rows),'total_volume':total,
             'first_open_time':rows[0][0],'last_open_time':rows[-1][0],'value_area_pct':value_area*100,
             'levels':{'poc':floor+(poc+.5)*size,'va_low':floor+left*size,'va_high':floor+(right+1)*size},
-            'bins':[{'low':floor+i*size,'high':floor+(i+1)*size,'volume':v,'value_area':left<=i<=right} for i,v in enumerate(volumes)]}
+            'bins':[{'low':floor+i*size,'high':floor+(i+1)*size,'volume':v,'up_volume':up_volumes[i],'down_volume':max(0,v-up_volumes[i]),'value_area':left<=i<=right} for i,v in enumerate(volumes)]}
 
 
 def snapshot(symbol,interval,start,end,bins=48,value_area=70):
@@ -42,7 +46,7 @@ def snapshot(symbol,interval,start,end,bins=48,value_area=70):
     with data_policy.snapshot_guard(timeout=1):
         conn=sqlite3.connect(klines_store.DB_PATH.resolve().as_uri()+'?mode=ro',uri=True,timeout=3)
         try:
-            rows=conn.execute('SELECT open_time,low,high,volume FROM klines WHERE symbol=? AND interval=? AND open_time>=? AND open_time<=? AND close_time<? ORDER BY open_time LIMIT 100001',
+            rows=conn.execute('SELECT open_time,low,high,volume,open,close FROM klines WHERE symbol=? AND interval=? AND open_time>=? AND open_time<=? AND close_time<? ORDER BY open_time LIMIT 100001',
                               (symbol,interval,start,end,int(time.time()*1000))).fetchall()
         finally:conn.close()
     if len(rows)>100000:raise ValueError('Range exceeds 100,000 candles; choose a shorter range or higher timeframe')
@@ -58,3 +62,25 @@ def snapshot(symbol,interval,start,end,bins=48,value_area=70):
             return stamp+int(interval[:-1])*unit[interval[-1]]
         result['has_gaps']=any(b[0]!=next_time(a[0]) for a,b in zip(rows,rows[1:]))
     return result
+
+
+def split_stored_bins(symbol,interval,through,bins,lookback):
+    """Split an existing native histogram using its exact candle allocation rule."""
+    if not bins or not klines_store.DB_PATH.is_file():return None
+    from contextlib import closing
+    try:
+        with closing(sqlite3.connect(klines_store.DB_PATH.resolve().as_uri()+'?mode=ro',uri=True,timeout=1)) as conn:
+            rows=conn.execute('SELECT low,high,volume,open,close FROM klines WHERE symbol=? AND interval=? AND open_time<=? ORDER BY open_time DESC LIMIT ?', (symbol,interval,through,lookback)).fetchall()
+    except sqlite3.Error:return None
+    if len(rows)!=lookback:return None
+    base=bins[0]['low'];size=bins[0]['high']-base;count=len(bins)
+    if size<=0:return None
+    totals=[0.]*count;ups=[0.]*count
+    for low,high,volume,op,close in rows:
+        if not all(isinstance(v,(int,float)) and math.isfinite(v) for v in (low,high,volume,op,close)):return None
+        if high<low or volume<0:return None
+        a=max(0,min(count-1,math.floor((low-base)/size)));b=max(0,min(count-1,math.floor((high-base)/size)))
+        amount=volume/(b-a+1);share=1. if close>op else 0. if close<op else .5
+        for i in range(a,b+1):totals[i]+=amount;ups[i]+=amount*share
+    if any(not math.isclose(v,bin['volume'],rel_tol=1e-8,abs_tol=1e-6) for v,bin in zip(totals,bins)):return None
+    return [{'up_volume':up,'down_volume':max(0,bin['volume']-up)} for up,bin in zip(ups,bins)]

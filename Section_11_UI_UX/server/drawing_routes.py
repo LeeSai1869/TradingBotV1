@@ -41,11 +41,12 @@ def validate(items):
             if any(type(style.get(k,default)) is not bool for k,default in [('fillEnabled',True),('borderEnabled',True),('midpoint',False)]):raise ValueError('Invalid zone visibility')
             if not isinstance(style.get('fillColor',style.get('color','#58b9ff')),str) or not re.fullmatch(r'#[a-fA-F0-9]{6}',style.get('fillColor',style.get('color','#58b9ff'))):raise ValueError('Invalid fill color')
             zone={k:style.get(k,default) for k,default in [('fillEnabled',True),('borderEnabled',True),('midpoint',False),('fillColor',style.get('color','#58b9ff'))]}
+        if type(profile.get('showLabels',False)) is not bool:raise ValueError('Invalid profile labels option')
         frames=d.get('timeframes',[])
         if not isinstance(frames,list) or len(frames)>len(INTERVALS) or any(f not in INTERVALS for f in frames) or len(set(frames))!=len(frames):raise ValueError('Invalid timeframes')
         result.append({'type':d['type'],**({'layer':d['layer']} if 'layer' in d else {}),'anchors':[{k:a[k] for k in ('time','offset','price')} for a in anchors],
             'style':{'color':style.get('color','#58b9ff'),'width':style.get('width',2),'pattern':style.get('pattern','solid'),'fillOpacity':opacity,**zone},
-            'locked':d.get('locked') is True,'timeframes':frames,**({'profile':{'bins':profile.get('bins',48),'valueArea':profile.get('valueArea',70)}} if d['type']=='volume_profile' else {})})
+            'locked':d.get('locked') is True,'timeframes':frames,**({'profile':{'bins':profile.get('bins',48),'valueArea':profile.get('valueArea',70),**({'showLabels':profile['showLabels']} if 'showLabels' in profile else {})}} if d['type']=='volume_profile' else {})})
     return result
 
 def handle_get(path,query,server):

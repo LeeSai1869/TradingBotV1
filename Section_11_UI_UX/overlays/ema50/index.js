@@ -1,3 +1,4 @@
+import {getSeries as getCandleSeries} from '../candles/index.js';
 import {featurePriceFormat} from '../../web_root/value_format.js';
 // EMA overlays read the same combined stored bars as candles.
 // Keep the legacy name so existing display.ema50 configuration stays valid.
@@ -22,7 +23,7 @@ export function update(chart, data, options = {}) {
     for (const [period, line] of series) {
         const style = window.Composer?.config.featureStyles?.[`ema${period}`];
         const visible = options.visible !== false && (style ? style.visible : periods.includes(period));
-        line.applyOptions({ priceFormat:featurePriceFormat, visible, lastValueVisible: visible, color: style?.color || config.color || "#f5c542",
+        line.applyOptions({ priceFormat:getCandleSeries()?.options().priceFormat||featurePriceFormat, visible, lastValueVisible: visible, color: style?.color || config.color || "#f5c542",
             lineWidth: style?.width || config.lineWidth || 2, lineStyle: style?.style ?? config.lineStyle ?? 0 });
         if (!visible) { if(line.data().length)line.setData([]); continue; }
         const points = [];
