@@ -29,7 +29,7 @@ let section = "general", item = "Chart", registry = null, registryError = "";
 const selectedCoins = new Set();
 const sections = {
     general: ["Chart", "Account"], inputs: ["Overview"],
-    features: [ ...Object.values(SESSIONS).map(session=>session.label), "ADCN Memory", "EMA", "WMA", "RSI", "ADX", "DI", "ATR", "Volume", "Volume Profile", "VWAP", "Market Structure", "Support / Resistance", "FVG", "Order Blocks", "Liquidity", "Confidence", "Opportunity", "Momentum Indicator"],
+    features: [ "Sessions & Daily Separator", "ADCN Memory", "EMA", "WMA", "RSI", "ADX", "DI", "ATR", "Volume", "Volume Profile", "VWAP", "Market Structure", "Support / Resistance", "FVG", "Order Blocks", "Liquidity", "Confidence", "Opportunity", "Momentum Indicator"],
     notifications:["Delivery"], sounds:["Audio"], hud: ["Comparison"], candles: ["Display"], timeframes: ["Downloads"],
     coins: ["Approved", "Inactive", "Disapproved", "Ineligible", "Pending", "Staged"],
 };
@@ -101,22 +101,29 @@ function reserved(label, explanation) {
     note(explanation);
 }
 function renderFeature() {
-    const session=Object.entries(SESSIONS).find(([,definition])=>definition.label===item);
-    if(session){
-        const [id,definition]=session,state=draft.sessionBreaks.sessions[id];
-        for(const [key,label,type] of [['visible','Display','checkbox'],['color','Separator color','color'],['width','Separator width','select'],['style','Separator line style','select']]){
-            const row=el('label',label+' ',content,'settings-row'),input=el(type==='select'?'select':'input','',row);input.setAttribute('aria-label',`${item} ${label}`);
-            if(type==='select')for(const [value,text] of (key==='width'?[[1,'1 px'],[2,'2 px'],[3,'3 px'],[4,'4 px']]:[['solid','Solid'],['dotted','Dotted'],['dashed','Dashed']])){const option=el('option',text,input);option.value=value;}
-            else input.type=type;
-            if(type==='checkbox')input.checked=state[key];else input.value=state[key];
-            input.onchange=()=>{state[key]=type==='checkbox'?input.checked:key==='width'?Number(input.value):input.value;};
+    if(item==='Sessions & Daily Separator'){
+        const table=el('div','',content,'settings-style-table');
+        const heading=el('div','',table,'settings-style-row settings-style-heading');
+        for(const label of ['Display','Color','Width','Line style'])el('span',label,heading);
+        for(const [id,definition] of Object.entries(SESSIONS)){
+            const state=draft.sessionBreaks.sessions[id],row=el('div','',table,'settings-style-row');
+            const name=el('label','',row,'settings-output-name');
+            const check=el('input','',name);check.type='checkbox';check.checked=state.visible;
+            check.setAttribute('aria-label',`${definition.label} Display`);
+            check.onchange=()=>{state.visible=check.checked;};el('span',definition.label,name);
+            const color=el('input','',row);color.type='color';color.value=state.color;
+            color.setAttribute('aria-label',`${definition.label} Separator color`);color.oninput=()=>{state.color=color.value;};color.onchange=color.oninput;
+            for(const [key,label,options] of [['width','Separator width',[[1,'1 px'],[2,'2 px'],[3,'3 px'],[4,'4 px']]],['style','Separator line style',[['solid','Solid'],['dotted','Dotted'],['dashed','Dashed']]]]){
+                const input=el('select','',row);input.setAttribute('aria-label',`${definition.label} ${label}`);
+                for(const [value,text] of options){const option=el('option',text,input);option.value=value;}
+                input.value=state[key];input.onchange=()=>{state[key]=key==='width'?Number(input.value):input.value;};
+            }
+            name.title=id==='daily'?'New calendar day':`${definition.timezone} · ${definition.start/60}:00–${definition.end/60}:00 local time`;
         }
-        if(id==='daily'){
-            const row=el('label','Session timezone ',content,'settings-row'),zone=el('select','',row);zone.setAttribute('aria-label','Session timezone');
-            for(const tz of ZONES){const option=el('option',tz,zone);option.value=tz;}zone.value=draft.sessionBreaks.timezone;zone.onchange=()=>draft.sessionBreaks.timezone=zone.value;
-        }
-        note(id==='daily'?'Marks each new calendar day.':`${definition.timezone} · ${String(definition.start/60).padStart(2,'0')}:00–${definition.end/60}:00 local time. Opening and closing separators follow daylight saving automatically. Crypto trades continuously, including weekends; these are reference sessions.`);
-        note('Separators appear across all chart panes on intraday timeframes. Each session keeps its own display and line properties.');return;
+        const row=el('label','Daily separator timezone ',content,'settings-row'),zone=el('select','',row);zone.setAttribute('aria-label','Session timezone');
+        for(const tz of ZONES){const option=el('option',tz,zone);option.value=tz;}zone.value=draft.sessionBreaks.timezone;zone.onchange=()=>draft.sessionBreaks.timezone=zone.value;
+        note('Select the separators you want to display. Unchecking one preserves its color, width and line style.');
+        note('Session opening and closing lines follow each city’s local time and daylight saving. Separators appear across all panes on intraday charts.');return;
     }
 
     if(item==='ADCN Memory'){void renderAdcnMemory(content);return;}

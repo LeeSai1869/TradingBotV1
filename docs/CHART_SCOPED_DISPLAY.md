@@ -11,9 +11,9 @@ The previous global v1 settings remain a read-only migration baseline for charts
 without saved overrides. Saving BTC 15m does not change SUI 15m or BTC 1h defaults.
 Preferences are not yet exported with the database or synchronized between devices.
 
-Settings → Features has separate entries for Daily separator, Sydney session,
-Tokyo session, London session and New York session. Each has a Display checkbox,
-separator color, width and solid/dotted/dashed style. Daily separator retains the
+Settings → Features → Sessions & Daily Separator groups Daily separator, Sydney,
+Tokyo, London and New York in one table, like EMA outputs. Each row has a Display
+checkbox, separator color, width and solid/dotted/dashed style. Daily separator retains the
 previous timezone control and migrates existing enabled/color preferences.
 Sessions are optional and appear on intraday charts across all panes. Reference
 hours are Sydney 08:00–17:00, Tokyo 09:00–18:00, London 08:00–17:00 and New York

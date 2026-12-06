@@ -18,7 +18,9 @@ async def exercise(base,library):
             await page.get_by_role('button',name='Open settings',exact=True).click()
             await page.get_by_role('tab',name='Features',exact=True).click()
         await settings()
-        await page.get_by_role('button',name='London session',exact=True).click()
+        await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
+        assert await page.locator('.settings-style-table input[type=checkbox]').count()==5
+        assert await page.locator('.settings-sidebar').get_by_role('button',name='London session',exact=True).count()==0
         await page.get_by_label('London session Display',exact=True).check()
         await page.get_by_label('London session Separator color',exact=True).fill('#123456')
         await page.get_by_label('London session Separator width',exact=True).select_option('3')
@@ -33,7 +35,7 @@ async def exercise(base,library):
         assert await page.evaluate('Composer.config.featureStyles.rsi.visible') is False
         await chart('SUIUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
-        await settings();await page.get_by_role('button',name='Tokyo session',exact=True).click()
+        await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('Tokyo session Display',exact=True).check();await page.locator('.settings-apply').click()
         await chart('BTCUSDT','1m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
@@ -41,6 +43,14 @@ async def exercise(base,library):
         await chart('BTCUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is True
         assert await page.evaluate('Composer.config.featureStyles.rsi.visible') is False
+        await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
+        await page.get_by_label('London session Display',exact=True).uncheck()
+        await page.locator('.settings-apply').click();await settle(page)
+        assert await page.locator('#session-break-lines line[data-session=london]').count()==0
+        assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.color')=='#123456'
+        await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
+        await page.get_by_label('London session Display',exact=True).check()
+        await page.locator('.settings-apply').click()
         await chart('SUIUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         await page.reload();await sign_in(page,'user')

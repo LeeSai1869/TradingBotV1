@@ -80,7 +80,7 @@ async def exercise(base,library):
         assert labels and all(label['anchor']=='end' for label in labels)
         await page.get_by_role('button',name='Open settings',exact=True).click()
         await page.get_by_role('tab',name='Features',exact=True).click()
-        await page.get_by_role('button',name='Daily separator',exact=True).click()
+        await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('Daily separator Display',exact=True).check()
         assert await page.get_by_label('Session timezone',exact=True).input_value()=='UTC'
         await page.locator('.settings-apply').click()
