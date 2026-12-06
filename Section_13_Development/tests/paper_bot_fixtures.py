@@ -10,4 +10,3 @@ def config(**kwargs):
 def quote(price='10',now=1000000,symbol='ENAUSDT'):return Quote(symbol,price,price,now)
 def feed(side='BUY',stamp=900000,close=999999,epoch='v1'):
     return dict(epoch=epoch,events=[dict(side=side,open_time=stamp,close_time=close)])
-
