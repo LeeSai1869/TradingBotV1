@@ -119,7 +119,7 @@ test('duplicate and copy/paste save independent drawings with their styles and t
     assert.equal(f.key('c',{ctrlKey:true,target:new Element('input')}).prevented,undefined);
 });
 
-test('rectangle interiors and Fibonacci legs can be selected and dragged',async()=>{
+test('rectangle edges and Fibonacci legs can be selected and dragged',async()=>{
     const f=await fixture(),capture=f.document.getElementById('drawing-input');
     for(const [label,points] of [['Rectangle zone',[[300,100],[400,200]]],['Fib extension',[[500,100],[600,200],[700,150]]]]){
         f.button('Drawings').onclick();f.button(label).onclick();
@@ -128,7 +128,7 @@ test('rectangle interiors and Fibonacci legs can be selected and dragged',async(
     }
     assert.equal(f.saved().length,3);
     const rectangle=f.group(1).children[0];assert.equal(rectangle.getAttribute('pointer-events'),'none','unselected rectangle must not intercept the crosshair');
-    f.pointer('pointerdown',rectangle,350,150);f.pointer('pointermove',f.svg,360,160);f.pointer('pointerup',f.svg,360,160);await f.settle();
+    f.pointer('pointerdown',rectangle,300,150);f.pointer('pointermove',f.svg,310,160);f.pointer('pointerup',f.svg,310,160);await f.settle();
     assert.equal(f.saved()[1].anchors[0].price,890);
     const leg=f.group(2).children[1];assert.equal(leg.getAttribute('class'),'drawing-hit');
     f.pointer('pointerdown',leg,550,150);f.pointer('pointermove',f.svg,560,160);f.pointer('pointerup',f.svg,560,160);await f.settle();
@@ -168,7 +168,7 @@ test('rectangle fill, border and midpoint can be controlled independently',async
     const f=await fixture(),capture=f.document.getElementById('drawing-input');
     f.button('Rectangle zone').onclick();
     f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
-    f.pointer('pointerdown',f.group(1).children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+    f.pointer('pointerdown',f.group(1).children[0],300,150);f.pointer('pointerup',f.svg,300,150);
     const input=label=>f.document.all().find(n=>n.getAttribute('aria-label')===label);
     input('Fill color').value='#aa22cc';input('Zone fill').checked=false;
     input('Zone border').checked=false;input('50% midpoint line').checked=true;
@@ -178,7 +178,7 @@ test('rectangle fill, border and midpoint can be controlled independently',async
     assert.equal(zone.children.filter(n=>n.tagName==='LINE').length,1,'only midpoint is visible');
     assert.equal(zone.children.find(n=>n.tagName==='TEXT').textContent,'50%');
     assert.equal(f.saved()[1].style.fillColor,'#aa22cc');
-    f.pointer('pointerdown',zone.children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+    f.pointer('pointerdown',zone.children[0],300,150);f.pointer('pointerup',f.svg,300,150);
     input('Zone fill').checked=true;f.button('Apply drawing').onclick();await f.settle();
     assert.equal(f.group(1).children[0].getAttribute('fill'),'#aa22cc');
     assert.equal(f.saved()[1].style.borderEnabled,false);
@@ -243,7 +243,7 @@ test('No border in zone line-style menu persists and keeps the fill without outl
  const f=await fixture();f.button('Rectangle zone').onclick();f.flush();
  const capture=f.document.getElementById('drawing-input');
  f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
- const open=()=>{f.pointer('pointerdown',f.group(1).children[0],350,150);f.pointer('pointerup',f.svg,350,150);};
+ const open=()=>{f.pointer('pointerdown',f.group(1).children[0],300,150);f.pointer('pointerup',f.svg,300,150);};
  const input=label=>f.document.all().find(n=>n.getAttribute('aria-label')===label);
  open();const pattern=input('Drawing line style');
  assert.ok(pattern.children.some(option=>option.value==='none'&&option.textContent==='No border'));
@@ -257,4 +257,33 @@ test('No border in zone line-style menu persists and keeps the fill without outl
  f.button('Apply drawing').onclick();await f.settle();
  assert.equal(f.saved()[1].style.borderEnabled,true);
  assert.equal(f.group(1).children.filter(node=>node.tagName==='LINE'&&node.getAttribute('stroke')!=='transparent').length,4);
+});
+
+test('zone interior clicks pass through; invisible edges and midpoint remain selectable',async()=>{
+ const f=await fixture(),capture=f.document.getElementById('drawing-input');
+ f.button('Rectangle zone').onclick();f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
+ const interior=f.key('Escape');
+ f.pointer('pointerdown',f.group(1).children[0],350,150);f.pointer('pointerup',f.svg,350,150);
+ assert.equal(f.popup.open,false);assert.deepEqual(f.options(),f.original);
+ f.pointer('pointerdown',f.group(1).children[0],300,150);f.pointer('pointerup',f.svg,300,150);
+ assert.equal(f.popup.open,true);
+ const input=label=>f.document.all().find(n=>n.getAttribute('aria-label')===label);
+ input('Drawing line style').value='none';input('Drawing line style').onchange();
+ input('50% midpoint line').checked=true;f.button('Apply drawing').onclick();await f.settle();f.key('Escape');
+ f.pointer('pointerdown',f.chartElement,350,120);f.pointer('pointerup',f.svg,350,120);assert.equal(f.popup.open,false);
+ f.pointer('pointerdown',f.chartElement,350,150);f.pointer('pointerup',f.svg,350,150);assert.equal(f.popup.open,true);
+});
+
+test('a zone shown on another timeframe remains editable and deletable in the shared coin collection',async()=>{
+ const f=await fixture(),capture=f.document.getElementById('drawing-input');
+ f.button('Rectangle zone').onclick();f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
+ const open=()=>{f.pointer('pointerdown',f.chartElement,300,150);f.pointer('pointerup',f.svg,300,150);};
+ open();const all=f.document.all().find(n=>n.getAttribute('aria-label')==='All timeframes');all.checked=true;all.onchange();
+ f.button('Apply timeframes').onclick();await f.settle();
+ f.data.timeframe='5m';f.data.subscriber();f.flush();assert.ok(f.group(1));
+ open();assert.equal(f.popup.open,true);
+ f.document.all().find(n=>n.getAttribute('aria-label')==='Drawing color').value='#cc44aa';
+ f.button('Apply drawing').onclick();await f.settle();assert.equal(f.saved()[1].style.color,'#cc44aa');
+ open();f.key('Delete');await f.settle();assert.equal(f.saved().length,1);
+ f.data.timeframe='1h';f.data.subscriber();f.flush();assert.equal(f.svg.children.length,1);
 });

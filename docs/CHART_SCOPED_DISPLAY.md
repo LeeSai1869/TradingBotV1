@@ -47,3 +47,11 @@ All timeframes checks all individual boxes; changing one box leaves all mode.
 Validation includes the portable foundation subset and real Chromium flows for
 chart switching/reload, session styles, native drawing layers and profile opacity.
 These checks do not certify native Mac or Windows release builds.
+
+Zone drawing selection uses only the edges (including hidden edges with No
+border), the optional midpoint, or selected anchor handles. The filled interior
+passes clicks and navigation through to the chart. Line selection keeps a small
+pixel tolerance. Very narrow zones may therefore have overlapping edge hit areas.
+Drawings remain account/coin-owned; visibility on several timeframes does not
+create copies. Select an edge in any visible timeframe to style or delete the
+same drawing. Deletion removes it from every timeframe where it was visible.

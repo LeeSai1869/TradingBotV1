@@ -199,13 +199,18 @@ function render(){
             }
         }
         else if(d.type==='rectangle'){
-            if(hit)hitRegions.push({index,rect:[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.max(a.x,b.x),Math.max(a.y,b.y)]});
             const corners=[a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}];
             node('rect',{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y),fill:style.fillEnabled===false?'none':(style.fillColor||color),'fill-opacity':style.fillOpacity??.1,'pointer-events':'none',class:hit?'drawing-body':''},group);
-            if(style.borderEnabled!==false)corners.forEach((p,i)=>segment(p,corners[(i+1)%4]));
+            corners.forEach((p,i)=>{
+                const next=corners[(i+1)%4];
+                if(style.borderEnabled!==false)segment(p,next);
+                else if(hit)hitRegions.push({index,a:p,b:next});
+            });
             if(style.midpoint){
                 const y=getSeries().priceToCoordinate((a.price+b.price)/2);
-                stroke({x:Math.min(a.x,b.x),y},{x:Math.max(a.x,b.x),y},group,color,false,{width:style.width||2,pattern:'dashed'});
+                const left={x:Math.min(a.x,b.x),y},right={x:Math.max(a.x,b.x),y};
+                stroke(left,right,group,color,false,{width:style.width||2,pattern:'dashed'});
+                if(hit)hitRegions.push({index,a:left,b:right});
                 node('text',{x:Math.min(a.x,b.x)+4,y:y-4,fill:color,'font-size':10,'pointer-events':'none'},group,'50%');
             }
         }else{
@@ -328,7 +333,7 @@ function edit(){
     const width=input(styling,'Drawing width','select',style.width||2,[1,2,3,4].map(n=>[n,n+' px']));
     const pattern=input(styling,'Drawing line style','select',drawing.type==='rectangle'&&style.borderEnabled===false?'none':style.pattern||'solid',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted'],...(drawing.type==='rectangle'?[['none','No border']]:[])]);
     const opacity=['rectangle','volume_profile'].includes(drawing.type)?input(styling,drawing.type==='rectangle'?'Zone fill opacity':'Profile fill opacity','range',drawing.type==='rectangle'?(style.fillOpacity??.1):(drawing.profile?.fillOpacity??.65)):null;
-    if(opacity){opacity.min=0;opacity.max=1;opacity.step=.05;}
+    if(opacity){opacity.min=0;opacity.max=1;opacity.step=.05;opacity.value=drawing.type==='rectangle'?(style.fillOpacity??.1):(drawing.profile?.fillOpacity??.65);}
     const bins=drawing.type==='volume_profile'?input(styling,'Profile price bins','number',drawing.profile?.bins||48):null;
     const valueArea=drawing.type==='volume_profile'?input(styling,'Value area percent','number',drawing.profile?.valueArea||70):null;
     const profileLabels=bins?input(styling,'Show profile labels','checkbox',drawing.profile?.showLabels===true):null;
@@ -430,7 +435,7 @@ export function mount(instance){
         const target=event.target.closest('[data-drawing]');
         const handles=selected>=0&&!drawings[selected].locked?drawings[selected].anchors.map(a=>point(a)):[];
         const pickedHandle=handles.findIndex(a=>a&&Math.hypot(a.x-p.x,a.y-p.y)<=8);
-        const index=pickedHandle>=0?selected:target?Number(target.dataset.drawing):hitDrawing(hitRegions,p.x,p.y);
+        const index=pickedHandle>=0?selected:target&&drawings[Number(target.dataset.drawing)]?.type!=='rectangle'?Number(target.dataset.drawing):hitDrawing(hitRegions,p.x,p.y);
         if(index<0){selected=-1;schedule();return;}
         event.preventDefault();event.stopPropagation();selected=index;popup.close();
         if(drawings[selected].locked||state.error){edit();schedule();return;}
@@ -454,7 +459,7 @@ export function mount(instance){
     chartHost.addEventListener('contextmenu',event=>{
         if(select.value!=='pointer')return;
         const p=local(event),target=event.target.closest('[data-drawing]');
-        const index=target?Number(target.dataset.drawing):hitDrawing(hitRegions,p.x,p.y);
+        const index=target&&drawings[Number(target.dataset.drawing)]?.type!=='rectangle'?Number(target.dataset.drawing):hitDrawing(hitRegions,p.x,p.y);
         if(index<0)return;event.preventDefault();selected=index;edit();schedule();
     });
     svg.addEventListener('pointermove',event=>{

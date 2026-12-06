@@ -36,14 +36,14 @@ async def exercise(base,library):
             for a,b in points:await page.mouse.click(chart['x']+a,chart['y']+b)
             await settle(page)
         await draw('Rectangle zone',[(x-70,y-80),(x+70,y+80)])
-        await page.mouse.click(chart['x']+x,chart['y']+y)
+        await page.mouse.click(chart['x']+x-70,chart['y']+y)
         popup=page.get_by_role('dialog',name='Drawing style');await popup.wait_for()
         await popup.get_by_role('button',name='Style',exact=True).click()
         await popup.get_by_label('Fill color',exact=True).fill('#ff00ff')
         await popup.get_by_label('Zone fill opacity',exact=True).fill('1')
         await popup.get_by_label('Zone border',exact=True).uncheck()
         await popup.get_by_role('button',name='Apply drawing',exact=True).click()
-        await page.mouse.click(chart['x']+x,chart['y']+y);await popup.wait_for()
+        await page.mouse.click(chart['x']+x-70,chart['y']+y);await popup.wait_for()
         await popup.get_by_role('button',name='Layers',exact=True).click()
         assert await popup.get_by_label('Drawing layer',exact=True).input_value()=='background'
         await popup.get_by_label('Drawing layer',exact=True).select_option('foreground')
@@ -51,7 +51,7 @@ async def exercise(base,library):
         foreground=await pixel();assert foreground==(255,0,255),(foreground,original)
         await page.mouse.move(chart['x']+x,chart['y']+y);await settle(page)
         assert await page.evaluate("([x,y])=>!document.elementFromPoint(x,y).closest('#drawing-overlay')",[chart['x']+x,chart['y']+y]),'selected drawing must preserve hover crosshair'
-        await page.mouse.click(chart['x']+x,chart['y']+y);await popup.wait_for()
+        await page.mouse.click(chart['x']+x-70,chart['y']+y);await popup.wait_for()
         await popup.get_by_role('button',name='Layers',exact=True).click()
         await popup.get_by_label('Drawing layer',exact=True).select_option('background')
         await popup.get_by_role('button',name='Apply drawing layer',exact=True).click()
@@ -59,7 +59,7 @@ async def exercise(base,library):
         saved=await page.evaluate("fetch('/api/drawings?symbol=BTCUSDT').then(r=>r.json())")
         assert saved['drawings'][0]['layer']=='background'
         # Background handles stay visible, but hovering them reaches the chart.
-        await page.mouse.click(chart['x']+x,chart['y']+y);await popup.wait_for()
+        await page.mouse.click(chart['x']+x-70,chart['y']+y);await popup.wait_for()
         await popup.get_by_role('button',name='Close',exact=True).click();await settle(page)
         handle=page.locator('#drawing-overlay g[data-layer=background] circle').first
         hx=float(await handle.get_attribute('cx'));hy=float(await handle.get_attribute('cy'))
