@@ -169,7 +169,9 @@ class PipelineScheduling(TestCase):
         self.mods[p.FEATURES].maintain_recent.side_effect=[8,7]
         rows=self.runner.maintain()
         self.assertEqual(rows[p.FEATURES],15)
-        self.mods[p.FEATURES].maintenance.assert_not_called()
+        self.assertEqual(self.mods[p.FEATURES].maintenance.call_args.kwargs['time_budget'],.25)
+        self.assertIs(self.mods[p.FEATURES].maintenance.call_args.kwargs['rotation'],self.state)
+        self.assertEqual(sum(c.kwargs['time_budget'] for c in self.mods[p.FEATURES].maintain_recent.call_args_list)+self.mods[p.FEATURES].maintenance.call_args.kwargs['time_budget'],1.)
         self.mocks[-1].assert_not_called()
         self.assertEqual(self.mods[p.FEATURES].maintain_recent.call_count,2)
         self.assertEqual(self.mods[p.ANALYTICS].maintenance.call_args.kwargs['history_time_budget'],0)
@@ -178,6 +180,23 @@ class PipelineScheduling(TestCase):
         self.mods[p.FEATURES].maintain_recent.return_value=0
         self.runner.maintain()
         self.assertEqual(self.mods[p.ANALYTICS].maintenance.call_args.kwargs['history_time_budget'],.5)
+
+    def test_continuous_current_rows_cannot_starve_historical_feature_replay(self):
+        self.mocks[0].return_value=True
+        features=self.mods[p.FEATURES]
+        features.maintain_recent.side_effect=lambda *a,**kw:1
+        checkpoints={'ALGO15m':0,'ALGO5m':0,'OTHER5m':0}
+        def repair(*args,**kw):
+            index=self.state.get('test_repair_index',0)
+            pair=list(checkpoints)[index%len(checkpoints)]
+            checkpoints[pair]+=1;self.state['test_repair_index']=index+1
+            return 1
+        features.maintenance.side_effect=repair
+        for _ in range(12):self.assertEqual(self.runner.maintain()[p.FEATURES],3)
+        self.assertEqual(checkpoints,{'ALGO15m':4,'ALGO5m':4,'OTHER5m':4})
+        self.assertEqual(features.maintenance.call_count,12)
+        self.assertTrue(all(call.kwargs['time_budget']==.25 for call in features.maintenance.call_args_list))
+
 
 class AnalyticalCapacity(TestCase):
     def test_new_dependency_rows_wake_a_previously_caught_up_parent(self):

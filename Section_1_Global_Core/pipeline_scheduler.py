@@ -151,9 +151,9 @@ class PipelineScheduler:
         rows[FEATURES]=features.maintain_recent(existing,intervals,time_budget=.5)
         recovering_recent=rows[FEATURES]>0
         if recovering_recent:
-            # Borrow the historical analytical slice for interrupted live
-            # calculations. Deep research resumes when recent work goes quiet.
-            rows[FEATURES]+=features.maintain_recent(existing,intervals,time_budget=.5)
+            # Keep live work first, but reserve half this recovery slice for
+            # chronological replay: continuous recent work must not starve it.
+            rows[FEATURES]+=features.maintain_recent(existing,intervals,time_budget=.25)
         self.select_focus(intervals)
         pending=set(pending_sources(existing,intervals,require_history=False))
         ready=[(s,t) for s in existing for t in intervals if (s,t) not in pending]
@@ -176,11 +176,11 @@ class PipelineScheduler:
             # analytical engine or another symbol's historical classifications.
             rows[DECISIONS]=self.modules[DECISIONS].maintenance(existing,intervals,
                 pairs=decision_ready,max_bars=100000,time_budget=.5,bulk_symbol=self.focus)
+        # This is an independent guaranteed slice, even when every cycle has
+        # recent rows. The persisted rotation still owns fair pair selection.
+        rows[FEATURES]+=features.maintenance(existing,intervals,
+            max_bars=1000,time_budget=.25 if recovering_recent else .5,rotation=self.state)
         if not recovering_recent:
-            # Repairs rotate across the entire active cohort. A sticky analytical
-            # owner must never exclude another coin from the feature queue.
-            rows[FEATURES]+=features.maintenance(existing,intervals,
-                max_bars=1000,time_budget=.5,rotation=self.state)
             if self.focus:
                 rows['history_downloads']=update_klines.update_all(symbols=[self.focus],
                     include_recent=False,time_budget=.5)
