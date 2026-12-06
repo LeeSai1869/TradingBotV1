@@ -50,7 +50,7 @@ export const FEATURE_STYLES = {
         ["di_dominance", "DI dominance", "#f59e0b"],
     ] },
     ATR: { connected: true, outputs: [["atr", "ATR", "#f18a35"], ["atr_ma", "ATR average", "#4b7bff"]] },
-    Volume: { connected: true, outputs: [["volume", "Volume", "#26a69a", "histogram"], ["volume_ma", "Volume average", "#f5c542"], ["volume_usdt", "Volume in USDT", "#63a9ff"]] },
+    Volume: { connected: true, outputs: [["volume", "Volume", "#26a69a", "histogram"], ["volume_ma", "Volume average (SMA)", "#f5c542"], ["volume_usdt", "USDT turnover line (separate scale)", "#63a9ff"]] },
     'Volume Profile': { connected: true, outputs: [
         ['vp_poc','Point of control (POC)','#f5c542'],
         ['vp_va_high','Value area high (VAH)','#38bdf8'],['vp_va_low','Value area low (VAL)','#38bdf8'],
@@ -85,7 +85,11 @@ export function normalizeStyles(value = {}) {
                 result[key].visible = value?.[key === 'structure_high_trendline' ? 'latest_confirmed_pivot_high' : 'latest_confirmed_pivot_low']?.visible === true;
             }
             if (key === 'volume_usdt' && typeof input.visible !== 'boolean') {
-                result[key].visible = value?.volume?.visible === true || value?.volume_ma?.visible === true;
+                result[key].visible = false;
+            }
+            if(key==='volume_ma'){
+                result[key].source=input.source==='chart'?'chart':'stored';
+                result[key].period=Number.isInteger(input.period)&&input.period>=1&&input.period<=500?input.period:20;
             }
             if (key === 'volume') {
                 result[key].presentation = input.presentation === 'line' ? 'line' : 'histogram';

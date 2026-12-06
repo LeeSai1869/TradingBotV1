@@ -211,6 +211,17 @@ function renderFeature() {
     if(item==='Order Blocks')note('Zones retain their identity until invalidation. The 1H and 4H controls project strict bullish/bearish order blocks and breakers onto their own and lower timeframes, only after the source candle closes. Stored source features are required; enabling a display does not activate downloads or calculations. Strength is formation displacement in ATR units, not a probability. A return touch must occur after formation or breaker promotion.');
     if(['FVG','Support / Resistance'].includes(item))note('Score labels show the latest available calculated value, not a probability. FVG uses reaction score; support/resistance uses the zone score. Unavailable historical scores are marked explicitly. Enable the corresponding zone as well as its score label.');
     if(item==='Volume Profile')note('POC, VAH and VAL plot each candle’s calculated values, like VWAP. Filled node bars stay on the side, span their full price ranges, and have separate opacity controls.');
+    if(item==='Volume'){
+        const average=draft.outputs.volume_ma;
+        const sourceRow=el('label','Average source ',content,'settings-row'),source=el('select','',sourceRow);source.setAttribute('aria-label','Volume average source');
+        for(const [value,label] of [['stored','Stored feature (default SMA 20)'],['chart','Custom chart SMA']]){const option=el('option',label,source);option.value=value;}
+        source.value=average.source;
+        const periodRow=el('label','Average period (candles) ',content,'settings-row'),period=el('input','',periodRow);period.type='number';period.min=1;period.max=500;period.step=1;period.value=source.value==='chart'?average.period:20;period.disabled=source.value!=='chart';period.setAttribute('aria-label','Volume average period');
+        source.onchange=()=>{average.source=source.value;period.disabled=source.value!=='chart';period.value=source.value==='chart'?average.period:20;};
+        period.onchange=()=>{average.period=Number(period.value);};
+        note('Bars show the amount traded in the coin, not a percentage. Yellow is the volume SMA and uses the same scale as the bars. Blue is a separate USDT turnover line on the left scale; disable that output if you want bars and their average only.');
+        note('The stored default is a 20-candle SMA. A custom chart period affects display only; stored features and strategy calculations remain unchanged. USDT turnover uses stored quote volume where available, otherwise an OHLC-based estimate.');
+    }
     const selection=el('div','',content,'settings-selection');
     for(const [label,visible] of [['Select all',true],['Deselect all',false]]) {
         const button=el('button',label,selection);
@@ -539,6 +550,8 @@ export async function mount() {
     const save=el('button','Save these settings',footer,'settings-save');
     saveScope.title='Specific coin + timeframe settings override coin settings, which override defaults.';
     function commitDraft(persist){
+        const average=draft.outputs.volume_ma;
+        if(average.source==='chart'&&(!Number.isInteger(average.period)||average.period<1||average.period>500)){message.textContent='Volume average period must be a whole number from 1 to 500.';return;}
         if (!(draft.rsiLevels.lower>=0 && draft.rsiLevels.upper<=100 && draft.rsiLevels.lower<draft.rsiLevels.upper)) {
             message.textContent='RSI levels must be between 0 and 100, with lower below upper.';return;
         }

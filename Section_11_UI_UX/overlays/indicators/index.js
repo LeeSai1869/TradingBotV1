@@ -1,3 +1,4 @@
+import {volumeAverages} from './volume_average.js';
 import {formatTurnover, isUSDT, turnover, turnoverPriceFormat} from '../../web_root/quote_volume.js';
 import {formatValue,featurePriceFormat} from '../../web_root/value_format.js';
 // Completed stored indicators use exactly the same canonical bars as candles.
@@ -5,12 +6,13 @@ import {FEATURE_STYLES} from '../../controls/settings/feature_styles.js';
 import {PANE_FEATURES} from '../../controls/settings/feature_legend.js';
 export const name='indicators';
 const groups=new Map();let chart, controls, observer, latestBar, hoverTime=null, barsByTime=new Map();
-let quoteVolume = false;
+let quoteVolume = false,customVolumeAverage=new Map();
 const available = key => key !== 'volume_usdt' || quoteVolume;
 function values(){
     const bar=barsByTime.get(hoverTime)||latestBar;
     for(const state of groups.values())if(state.valueLabel){
         const labels = [];
+        if(state.feature==='Volume')state.valueLabel.title=`Coin volume · ${styles().volume_ma?.source==='chart'?'Chart SMA '+styles().volume_ma.period:'Stored SMA (default 20)'} · USDT turnover is a separate left-scale line`;
         for(const [key,label] of FEATURE_STYLES[state.feature].outputs)if(available(key) && (styles()[key]?.visible||window.Composer.config.hiddenFeatures?.[state.feature]?.includes(key))){
             const formatted = formatValue(bar ? value(bar,key) : null);
             let text = state.feature === 'Volume' ? formatted : `${label} ${formatted}`;
@@ -33,7 +35,7 @@ const LOWER=PANE_FEATURES;
 function styles(){return window.Composer.config.featureStyles||{};}
 function value(bar,key){
     if (key === 'volume_usdt') return turnover(bar)?.value ?? null;
-    const n=key==='volume'?bar.client?.volume:bar.features?.[key];
+    const n=key==='volume'?bar.client?.volume:key==='volume_ma'&&styles().volume_ma?.source==='chart'?customVolumeAverage.get(bar.time):bar.features?.[key];
     return Number.isFinite(n)?n:null;
 }
 function button(label,text,parent,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',label);b.onclick=action;parent.append(b);return b;}
@@ -47,7 +49,7 @@ function addOutput(state, presentation, key) {
     return chart.addSeries(presentation === 'histogram' ? LightweightCharts.HistogramSeries : LightweightCharts.LineSeries,
         {visible: false, title: '', priceLineVisible: false, lastValueVisible: true,
          crosshairMarkerVisible: true, priceFormat: featurePriceFormat,
-         ...(key === 'volume_usdt' ? {priceScaleId: 'left'} : {})}, state.pane?.paneIndex() ?? 0);
+         ...(key === 'volume_usdt' ? {priceScaleId: 'left'} : ['volume','volume_ma'].includes(key)?{priceScaleId:'right'}:{})}, state.pane?.paneIndex() ?? 0);
 }
 function indicatorPoint(bar, key, style) {
     const n = value(bar, key);
@@ -116,6 +118,7 @@ export function mount(instance){
 }
 export function update(instance,data,options={}){
     barsByTime=new Map((data.bars||[]).map(bar=>[bar.time,bar]));latestBar=data.bars?.at(-1);
+    customVolumeAverage=styles().volume_ma?.source==='chart'?volumeAverages(data.bars||[],styles().volume_ma.period):new Map();
     quoteVolume = isUSDT(latestBar) || (data.symbol?.endsWith('USDT') ?? false);
     for(const feature of [...LOWER,'VWAP','WMA','Volume Profile']){
         const enabled=FEATURE_STYLES[feature].outputs.some(([key,,,presentation])=>!['zone','profile'].includes(presentation)&&available(key)&&styles()[key]?.visible);
@@ -155,7 +158,9 @@ export function update(instance,data,options={}){
 }
 export function updateLive(instance,bar){
     if(!bar)return;
-    latestBar=bar;barsByTime.set(bar.time,bar);values();
+    latestBar=bar;barsByTime.set(bar.time,bar);
+    if(styles().volume_ma?.source==='chart'){const latest=volumeAverages([...barsByTime.values()].slice(-styles().volume_ma.period),styles().volume_ma.period);customVolumeAverage.set(bar.time,latest.get(bar.time)??null);}
+    values();
     for(const state of groups.values())for(const [key,line] of state.lines){
         const style = styles()[key];
         if (available(key) && style?.visible) line.update(indicatorPoint(bar, key, style));
