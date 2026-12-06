@@ -326,7 +326,7 @@ function edit(){
     const style=drawing.style||{};
     const color=input(styling,'Drawing color','color',style.color||'#58b9ff');
     const width=input(styling,'Drawing width','select',style.width||2,[1,2,3,4].map(n=>[n,n+' px']));
-    const pattern=input(styling,'Drawing line style','select',style.pattern||'solid',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']]);
+    const pattern=input(styling,'Drawing line style','select',drawing.type==='rectangle'&&style.borderEnabled===false?'none':style.pattern||'solid',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted'],...(drawing.type==='rectangle'?[['none','No border']]:[])]);
     const opacity=['rectangle','volume_profile'].includes(drawing.type)?input(styling,drawing.type==='rectangle'?'Zone fill opacity':'Profile fill opacity','range',drawing.type==='rectangle'?(style.fillOpacity??.1):(drawing.profile?.fillOpacity??.65)):null;
     if(opacity){opacity.min=0;opacity.max=1;opacity.step=.05;}
     const bins=drawing.type==='volume_profile'?input(styling,'Profile price bins','number',drawing.profile?.bins||48):null;
@@ -342,6 +342,10 @@ function edit(){
     const fillColor=zone?input(styling,'Fill color','color',style.fillColor||style.color||'#58b9ff'):null;
     const border=zone?input(styling,'Zone border','checkbox',style.borderEnabled!==false):null;
     const midpoint=zone?input(styling,'50% midpoint line','checkbox',style.midpoint===true):null;
+    if(zone){
+        pattern.onchange=()=>{border.checked=pattern.value!=='none';};
+        border.onchange=()=>{pattern.value=border.checked?(style.pattern||'solid'):'none';};
+    }
     if(zone){const syncFill=()=>{opacity.disabled=!fill.checked;fillColor.disabled=!fill.checked;};fill.onchange=syncFill;syncFill();}
     const locked=input(styling,'Lock position','checkbox',drawing.locked);
     const all=input(timeframeMenu,'All timeframes','checkbox',!drawing.timeframes?.length);
@@ -358,7 +362,7 @@ function edit(){
         const timeframes=all.checked?[]:choices.filter(box=>box.checked).map(box=>box.value);
         if(!all.checked&&!timeframes.length){explain('Choose at least one timeframe.');return;}
         if(bins&&(!Number.isInteger(Number(bins.value))||Number(bins.value)<8||Number(bins.value)>200||!Number.isInteger(Number(valueArea.value))||Number(valueArea.value)<1||Number(valueArea.value)>100)){explain('Choose 8–200 bins and a value area from 1–100%.');return;}
-        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value),showLabels:profileLabels.checked,fillOpacity:Number(opacity.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
+        remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value),showLabels:profileLabels.checked,fillOpacity:Number(opacity.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value==='none'?'solid':pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
         drawing.locked=locked.checked;drawing.timeframes=timeframes;drawing.layer=layer.value;
         void store();popup.close();schedule();
     }

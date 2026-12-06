@@ -238,3 +238,23 @@ test('all timeframe selection checks every box and individual edits leave all mo
     assert.equal(f.document.all().find(n=>n.getAttribute('aria-label')==='All timeframes').checked,false);
     f.button('Apply timeframes').onclick();await f.settle();assert.equal(f.saved()[0].timeframes.length,14);
 });
+
+test('No border in zone line-style menu persists and keeps the fill without outline lines',async()=>{
+ const f=await fixture();f.button('Rectangle zone').onclick();f.flush();
+ const capture=f.document.getElementById('drawing-input');
+ f.pointer('pointerdown',capture,300,100);f.pointer('pointerdown',capture,400,200);await f.settle();
+ const open=()=>{f.pointer('pointerdown',f.group(1).children[0],350,150);f.pointer('pointerup',f.svg,350,150);};
+ const input=label=>f.document.all().find(n=>n.getAttribute('aria-label')===label);
+ open();const pattern=input('Drawing line style');
+ assert.ok(pattern.children.some(option=>option.value==='none'&&option.textContent==='No border'));
+ pattern.value='none';pattern.onchange();assert.equal(input('Zone border').checked,false);
+ f.button('Apply drawing').onclick();await f.settle();
+ assert.equal(f.saved()[1].style.borderEnabled,false);
+ assert.equal(f.group(1).children.filter(node=>node.tagName==='LINE').length,0);
+ assert.notEqual(f.group(1).children[0].getAttribute('fill'),'none');
+ open();assert.equal(input('Drawing line style').value,'none');
+ input('Drawing line style').value='dotted';input('Drawing line style').onchange();
+ f.button('Apply drawing').onclick();await f.settle();
+ assert.equal(f.saved()[1].style.borderEnabled,true);
+ assert.equal(f.group(1).children.filter(node=>node.tagName==='LINE'&&node.getAttribute('stroke')!=='transparent').length,4);
+});
