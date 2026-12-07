@@ -26,7 +26,7 @@ def distribution(version,component='TradingIndicator-component.pkg'):
     ET.SubElement(root,'pkg-ref',{'id':IDENTIFIER,'version':version,'onConclusion':'none'}).text=component
     return ET.tostring(root,encoding='unicode',xml_declaration=True)
 
-def build(app,output,version='0.2.0',identity=None):
+def build(app,output,version='0.3.0',identity=None):
     app=Path(app).resolve();output=Path(output).resolve()
     if platform.system()!='Darwin' or platform.machine()!='x86_64':raise RuntimeError('Build on an Intel macOS host; cross-platform builds are not equivalent.')
     executable=app/'Contents/MacOS/TradingIndicator'
@@ -54,9 +54,13 @@ def build(app,output,version='0.2.0',identity=None):
     with output.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
     output.with_suffix('.pkg.sha256').write_text(digest+'  '+output.name+'\n')
     metadata={'format':1,'version':version,'platform':'macOS','architecture':'x86_64','minimum_macos':'13.0','installer':output.name,'sha256':digest,'installer_signed':bool(identity),'notarized':False,'data_included':False,'automatic_service_start':False,'frozen_smoke':smoke}
+    sender=app.parent/'TradingIndicator-USB-Sender.pyz'
+    metadata['usb_staging_enabled']=sender.is_file()
+    if sender.is_file():
+        with sender.open('rb') as stream:metadata['sender_sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
     output.with_suffix('.pkg.json').write_text(json.dumps(metadata,indent=2)+'\n')
     return metadata
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--app',type=Path,default=Path('dist/TradingIndicator.app'));parser.add_argument('--output',type=Path,default=Path('dist/TradingIndicator-Intel-macOS.pkg'));parser.add_argument('--version',default='0.2.0');parser.add_argument('--installer-identity')
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--app',type=Path,default=Path('dist/TradingIndicator.app'));parser.add_argument('--output',type=Path,default=Path('dist/TradingIndicator-Intel-macOS.pkg'));parser.add_argument('--version',default='0.3.0');parser.add_argument('--installer-identity')
     args=parser.parse_args();print(json.dumps(build(args.app,args.output,args.version,args.installer_identity),indent=2))

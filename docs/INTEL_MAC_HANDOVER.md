@@ -10,7 +10,7 @@
   touch profiles or start login agents, collectors or notification workers.
 - First launch distinguishes a new installation from migration preparation.
   Migration preparation holds the destination inactive and blocks all worker
-  entry points. It is not a running transfer service.
+  entry points. Version 0.3 adds encrypted USB staging; see [USB_STAGING.md](USB_STAGING.md).
 - Authenticated loopback-only Analysis/paper dashboard launch endpoints; opening
   the paper dashboard does not start its trading worker.
 

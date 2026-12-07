@@ -42,10 +42,10 @@ and analysis dependencies are bundled; users install no build toolchain.
 The current package is unsigned and not notarized unless release signing is
 configured. It is a test installer, not a Gatekeeper-approved public release.
 On first launch choose **Prepare for migration** when moving an existing laptop.
-This persists an inactive holding state. It does not implement a live transfer,
-activate a destination, or stop the source. Do not manually remove the holding
-marker or copy live SQLite files. The source remains operational while the
-transfer protocol is prepared and validated.
+This persists an inactive holding state. Version 0.3 supports encrypted USB
+staging while the source runs; see [USB_STAGING.md](USB_STAGING.md). It does not
+activate the destination or stop the source. Do not manually remove the holding
+marker or copy live SQLite files. Final reconciliation remains a separate phase.
 
 Alternatively, GitHub Actions → **Build standalone app** → Run workflow creates
 separate Linux, Windows and macOS archives. Select a Python version matching your

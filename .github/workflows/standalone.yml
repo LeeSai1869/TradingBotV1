@@ -31,6 +31,8 @@ jobs:
         with:
           python-version: ${{ inputs.python_version }}
       - run: python -m pip install -r packaging/requirements/standalone.txt
+      - run: python packaging/build_usb_sender.py
+      - run: python dist/TradingIndicator-USB-Sender.pyz --help
       - run: python -m PyInstaller --clean --noconfirm packaging/TradingIndicator.spec
       - name: Smoke test frozen app
         run: python packaging/smoke.py
@@ -62,6 +64,8 @@ jobs:
             dist/*.pkg
             dist/*.pkg.sha256
             dist/*.pkg.json
+            dist/*.pyz
+            dist/*.pyz.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: TradingIndicator-${{ runner.os }}-${{ runner.arch }}

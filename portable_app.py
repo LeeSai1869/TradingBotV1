@@ -115,8 +115,51 @@ def prepare_migration(folder,headless=False):
     tk.Label(window,text='The new installation is holding. No download, calculation, trading or notification workers have started.',wraplength=540).pack(padx=24,pady=10)
     tk.Label(window,text='Data folder: '+str(folder),wraplength=540).pack(padx=24,pady=10)
     tk.Label(window,text=f'Available space: {shutil.disk_usage(folder).free/1024**3:,.1f} GiB').pack(padx=24,pady=8)
-    tk.Label(window,text='Network transfer and verified handover are not enabled in this build. Keep the original laptop running. Do not copy live database files manually.',wraplength=540).pack(padx=24,pady=10)
-    tk.Button(window,text='Close',command=window.destroy).pack(pady=18);window.mainloop()
+    tk.Label(window,text='USB batches can be imported below. Final activation remains disabled until the complete transfer and handover are verified. Keep the original laptop running.',wraplength=540).pack(padx=24,pady=10)
+    from tkinter import filedialog,simpledialog,messagebox
+    from threading import Thread
+    import queue
+    from Section_1_Global_Core.migration import usb_session
+    events=queue.Queue();busy=[False]
+    status=tk.StringVar(value='Waiting for a USB batch.')
+    tk.Label(window,textvariable=status,wraplength=540).pack(padx=24,pady=10)
+    def receive():
+        drive=filedialog.askdirectory(title='Select the USB drive itself',initialdir='/Volumes',parent=window)
+        if not drive:return
+        password=simpledialog.askstring('USB transfer','Enter the transfer password created on the original Mac:',show='*',parent=window)
+        if password is None:return
+        root=Path(drive).resolve()
+        try:
+            if os.stat(root).st_dev==os.stat(folder).st_dev:raise ValueError('Select the external USB, not the destination data disk')
+            pointer=usb_session.load(root/'TradingIndicator-Transfer/current.json')
+            batch=(root/pointer['batch']).resolve()
+            if not batch.is_relative_to(root/'TradingIndicator-Transfer'):raise ValueError('Invalid USB batch path')
+        except (OSError,ValueError,KeyError) as error:messagebox.showerror('USB import',str(error),parent=window);return
+        busy[0]=True;import_button.config(state='disabled');close_button.config(state='disabled');status.set('Verifying, archiving and importing. Leave the USB connected.')
+        def run():
+            try:
+                result=usb_session.import_batch(folder,batch,password,progress=lambda value:events.put(('progress',value)))
+                events.put(('done',result))
+            except Exception as error:events.put(('error',str(error)))
+        Thread(target=run,name='usb-staging-import',daemon=True).start()
+    def poll():
+        try:
+            while True:
+                kind,value=events.get_nowait()
+                if kind=='progress':status.set(f"Importing batch {value['batch']}, packet {value['packet']}. Original data is retained.")
+                else:
+                    busy[0]=False;import_button.config(state='normal');close_button.config(state='normal')
+                    if kind=='done':
+                        status.set(f"Batch {value['batch']} archived and imported. Destination remains on hold. Safely eject USB and return it to the original Mac.")
+                        messagebox.showinfo('USB batch received','Verified archive and staged import are complete. The receipt is on the USB. No workers have started.',parent=window)
+                    else:status.set('Import paused: '+value);messagebox.showerror('USB import paused',value+'\nOriginal data and completed packet progress are retained.',parent=window)
+        except queue.Empty:pass
+        window.after(150,poll)
+    import_button=tk.Button(window,text='Import USB batch',command=receive);import_button.pack(pady=8)
+    close_button=tk.Button(window,text='Close',command=window.destroy);close_button.pack(pady=12)
+    window.protocol('WM_DELETE_WINDOW',lambda:messagebox.showinfo('USB import','Wait for the current import to finish before closing.',parent=window) if busy[0] else window.destroy())
+    window.after(150,poll);window.mainloop()
+
 
 
 def first_launch_choice():
@@ -225,6 +268,22 @@ def main(argv=None):
                         assert response.status==200 and b'<html' in response.read().lower(),'Bundled workspace did not serve HTML'
                 finally:server.shutdown();server.server_close();thread.join(timeout=5)
             tkinter.Tcl().eval('info patchlevel')
+            from Section_1_Global_Core.migration import usb_session
+            with tempfile.TemporaryDirectory(prefix='usb-verification-',dir=folder) as usb_temp:
+                usb_home=Path(usb_temp)
+                usb_source=usb_home/'self-test-usb-source.db';usb_drive=usb_home/'self-test-usb-drive';usb_drive.mkdir()
+                usb_profile=usb_home/'self-test-usb-profile';usb_profile.mkdir();(usb_profile/'migration-pending.json').write_text('{}')
+                with closing(sqlite3.connect(usb_source)) as db:
+                    db.executescript("CREATE TABLE sample(k BLOB PRIMARY KEY,v BLOB) WITHOUT ROWID; INSERT INTO sample VALUES(X'0102',X'ffee'); CREATE TABLE generated(id INTEGER PRIMARY KEY,n INTEGER,g INTEGER GENERATED ALWAYS AS (n*2)); INSERT INTO generated(id,n) VALUES(1,4);")
+                sender=usb_home/'self-test-usb-sender.json';password='portable self test password'
+                usb_session.start([(usb_source,'storage/features.db')],sender,password,minimum_free_bytes=0)
+                batch=usb_session.export_batch(sender,usb_drive,max_bytes=1000000,packet_plain=65536,reserve_bytes=0)
+                imported=usb_session.import_batch(usb_profile,Path(batch['batch']),password)
+                assert imported['status']=='STAGED_ONLY' and imported['activation_allowed'] is False
+                destination=usb_profile/'migrations'/usb_session.load(sender)['session']/'stage/storage/features.db'
+                with closing(sqlite3.connect(destination)) as db:
+                    assert db.execute('SELECT v FROM sample').fetchone()[0]==bytes.fromhex('ffee')
+                    assert db.execute('SELECT g FROM generated').fetchone()[0]==8
             if getattr(sys,'frozen',False):
                 import ssl
                 assert ssl.create_default_context().get_ca_certs(), 'Bundled TLS trust roots missing'
