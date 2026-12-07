@@ -1,6 +1,7 @@
 """Verify a frozen build retains the source installation's exact formula identity."""
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -13,4 +14,6 @@ with tempfile.TemporaryDirectory() as directory:
     packet=json.loads(result.stdout)
     assert packet['formula_signature']==current_signature(),'Packaging changed formula identity'
     assert packet['status']=='PASS'
+    report={'status':'PASS','formula_signature':packet['formula_signature'],'architecture':platform.machine(),'platform':platform.system(),'build_python':platform.python_version(),'source_revision':os.environ.get('GITHUB_SHA')}
+    Path('dist/standalone-smoke.json').write_text(json.dumps(report,indent=2)+'\n')
     print(result.stdout)

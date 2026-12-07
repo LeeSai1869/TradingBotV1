@@ -31,6 +31,10 @@ def build(app,output,version='0.2.0',identity=None):
     if platform.system()!='Darwin' or platform.machine()!='x86_64':raise RuntimeError('Build on an Intel macOS host; cross-platform builds are not equivalent.')
     executable=app/'Contents/MacOS/TradingIndicator'
     if not executable.is_file():raise ValueError('Build the standalone .app first')
+    report=app.parent/'standalone-smoke.json'
+    if not report.is_file():raise ValueError('Run packaging/smoke.py before creating an installer')
+    smoke=json.loads(report.read_text())
+    if smoke.get('status')!='PASS' or smoke.get('architecture')!='x86_64':raise ValueError('Installer requires a passing Intel-native frozen smoke test')
     arch=subprocess.check_output(['lipo','-archs',str(executable)],text=True).split()
     if 'x86_64' not in arch:raise ValueError('The executable does not contain Intel x86_64 code')
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -49,7 +53,7 @@ def build(app,output,version='0.2.0',identity=None):
         subprocess.run([*command,str(output)],check=True)
     with output.open('rb') as stream:digest=hashlib.file_digest(stream,'sha256').hexdigest()
     output.with_suffix('.pkg.sha256').write_text(digest+'  '+output.name+'\n')
-    metadata={'format':1,'version':version,'platform':'macOS','architecture':'x86_64','minimum_macos':'13.0','installer':output.name,'sha256':digest,'installer_signed':bool(identity),'notarized':False,'data_included':False,'automatic_service_start':False}
+    metadata={'format':1,'version':version,'platform':'macOS','architecture':'x86_64','minimum_macos':'13.0','installer':output.name,'sha256':digest,'installer_signed':bool(identity),'notarized':False,'data_included':False,'automatic_service_start':False,'frozen_smoke':smoke}
     output.with_suffix('.pkg.json').write_text(json.dumps(metadata,indent=2)+'\n')
     return metadata
 

@@ -30,6 +30,7 @@ class IntelInstallerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);app=root/'TradingIndicator.app';executable=app/'Contents/MacOS/TradingIndicator';executable.parent.mkdir(parents=True);executable.write_bytes(b'test')
             output=root/'output.pkg';calls=[]
+            (root/'standalone-smoke.json').write_text(json.dumps({'status':'PASS','architecture':'x86_64','formula_signature':'d'*64}))
             def run(command,**kwargs):
                 calls.append(command)
                 if command[0]=='productbuild':Path(command[-1]).write_bytes(b'fake test package')

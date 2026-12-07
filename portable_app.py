@@ -108,12 +108,13 @@ def prepare_migration(folder,headless=False):
     marker=folder/'migration-pending.json'
     if not marker.exists():marker.write_text(json.dumps({'format':1,'state':'waiting_for_verified_transfer'},indent=2))
     if headless:
-        print(json.dumps({'status':'MIGRATION_HOLD','profile':str(folder),'workers_started':False}));return
+        print(json.dumps({'status':'MIGRATION_HOLD','profile':str(folder),'workers_started':False,'available_bytes':shutil.disk_usage(folder).free}));return
     import tkinter as tk
     window=tk.Tk();window.title('Trading Indicator — migration preparation')
     tk.Label(window,text='Ready for migration preparation',font=('',16)).pack(padx=24,pady=14)
     tk.Label(window,text='The new installation is holding. No download, calculation, trading or notification workers have started.',wraplength=540).pack(padx=24,pady=10)
     tk.Label(window,text='Data folder: '+str(folder),wraplength=540).pack(padx=24,pady=10)
+    tk.Label(window,text=f'Available space: {shutil.disk_usage(folder).free/1024**3:,.1f} GiB').pack(padx=24,pady=8)
     tk.Label(window,text='Network transfer and verified handover are not enabled in this build. Keep the original laptop running. Do not copy live database files manually.',wraplength=540).pack(padx=24,pady=10)
     tk.Button(window,text='Close',command=window.destroy).pack(pady=18);window.mainloop()
 
