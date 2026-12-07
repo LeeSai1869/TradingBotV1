@@ -7,7 +7,7 @@ from urllib.parse import urlparse, parse_qs
 from Section_1_Global_Core.memory_storage.Storage import db
 from Section_1_Global_Core import data_policy
 
-from . import queries, hud, drawing_routes, volume_profile, liquidity, price_change
+from . import queries, hud, drawing_routes, volume_profile, liquidity, price_change, local_workspaces
 from . import live_candle, admin_routes, alert_routes, mobile_routes, event_routes
 from .settings_catalog import read_coin_catalog
 
@@ -284,6 +284,8 @@ def handle_get(path, raw_qs, server):
 
 
 def handle_post(path, body, server):
+    status,payload=local_workspaces.handle_post(path,body,server)
+    if status is not None:return status,payload
     status, payload = drawing_routes.handle_post(path, body, server)
     if status is not None:
         return status, payload

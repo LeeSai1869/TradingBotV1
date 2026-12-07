@@ -282,10 +282,6 @@ export function mount() {
         dashboard.type = 'button';
         open.after(dashboard);
         dashboard.onclick = async () => {
-            if (!window.__TAURI__?.core?.invoke) {
-                window.open('http://127.0.0.1:8002/', '_blank', 'noopener');
-                return;
-            }
             dashboard.disabled = true;
             deliveryFeedback.hidden = true;
             try {

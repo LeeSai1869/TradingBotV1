@@ -2,8 +2,9 @@
 
 This is a complete local application: the existing chart interface, HTTP backend,
 calculation runner and independent liquidity recorder. It includes Python in the
-built distribution; the destination does not need a Python installation. It has no
-execution bot or mobile companion. Mobile push remains optional/deferred.
+built distribution; the destination does not need a Python installation. It bundles the chart, Strategy Analysis workspace and paper-bot dashboard. The
+paper trading worker is not started automatically. No mobile companion is installed;
+mobile delivery registration remains machine-specific.
 
 ## Platforms and builds
 
@@ -31,6 +32,20 @@ folder/bundle together. Run the equivalent `.venv-build\Scripts\python.exe`
 commands on Windows. Build tools require network access; the chart library and its
 license are vendored, so the installed chart doesn't depend on the CDN. Market
 collection still requires internet access.
+
+Intel Mac installer builds now also produce `TradingIndicator-Intel-macOS.pkg`,
+its SHA-256 checksum and build metadata. The package requires macOS 13 or newer
+and installs only `TradingIndicator.app` under `/Applications`; it never starts
+workers, installs a login agent, or copies/deletes market/account data. All Python
+and analysis dependencies are bundled; users install no build toolchain.
+
+The current package is unsigned and not notarized unless release signing is
+configured. It is a test installer, not a Gatekeeper-approved public release.
+On first launch choose **Prepare for migration** when moving an existing laptop.
+This persists an inactive holding state. It does not implement a live transfer,
+activate a destination, or stop the source. Do not manually remove the holding
+marker or copy live SQLite files. The source remains operational while the
+transfer protocol is prepared and validated.
 
 Alternatively, GitHub Actions → **Build standalone app** → Run workflow creates
 separate Linux, Windows and macOS archives. Select a Python version matching your

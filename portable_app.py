@@ -103,6 +103,33 @@ def setup_account(folder,console=False):
     finally:window.destroy()
 
 
+def prepare_migration(folder,headless=False):
+    """Destination holding state only: never start collectors or delivery here."""
+    marker=folder/'migration-pending.json'
+    if not marker.exists():marker.write_text(json.dumps({'format':1,'state':'waiting_for_verified_transfer'},indent=2))
+    if headless:
+        print(json.dumps({'status':'MIGRATION_HOLD','profile':str(folder),'workers_started':False}));return
+    import tkinter as tk
+    window=tk.Tk();window.title('Trading Indicator — migration preparation')
+    tk.Label(window,text='Ready for migration preparation',font=('',16)).pack(padx=24,pady=14)
+    tk.Label(window,text='The new installation is holding. No download, calculation, trading or notification workers have started.',wraplength=540).pack(padx=24,pady=10)
+    tk.Label(window,text='Data folder: '+str(folder),wraplength=540).pack(padx=24,pady=10)
+    tk.Label(window,text='Network transfer and verified handover are not enabled in this build. Keep the original laptop running. Do not copy live database files manually.',wraplength=540).pack(padx=24,pady=10)
+    tk.Button(window,text='Close',command=window.destroy).pack(pady=18);window.mainloop()
+
+
+def first_launch_choice():
+    import tkinter as tk
+    window=tk.Tk();window.title('Trading Indicator — first launch');choice=['cancel']
+    tk.Label(window,text='Set up Trading Indicator',font=('',16)).pack(padx=24,pady=14)
+    tk.Label(window,text='Moving from another laptop? Prepare for migration keeps this installation inactive while your original laptop continues working.',wraplength=520).pack(padx=24,pady=10)
+    def select(value):choice[0]=value;window.destroy()
+    tk.Button(window,text='Prepare for migration',command=lambda:select('migration')).pack(padx=24,pady=8)
+    tk.Button(window,text='Start a new installation',command=lambda:select('new')).pack(padx=24,pady=8)
+    tk.Button(window,text='Cancel',command=window.destroy).pack(padx=24,pady=8)
+    window.mainloop();return choice[0]
+
+
 def check_compatibility(folder):
     """Refuse automatic production replay caused merely by a different build."""
     path=folder/'storage/features.db'
@@ -137,6 +164,7 @@ def main(argv=None):
     parser.add_argument('--public-origin',help='Save this installation HTTPS proxy origin and exit; no push setup required')
     parser.add_argument('--accounts-from',type=Path)
     parser.add_argument('--include-raw-archive',action='store_true')
+    parser.add_argument('--prepare-migration',action='store_true',help='Hold destination inactive; does not transfer data or start workers')
     args=parser.parse_args(argv)
     if (args.accounts_from or args.include_raw_archive) and not args.import_legacy:parser.error('Account/raw import requires --import-legacy')
     folder=(args.data_dir or Path(os.environ.get('TRADINGBOT_DATA_DIR',Path.home()/'TradingIndicatorData'))).expanduser().resolve()
@@ -157,6 +185,12 @@ def main(argv=None):
                 raw=args.import_legacy/'Section_1_Global_Core/memory_storage/Storage/liquidity/raw'
                 if raw.is_dir():shutil.copytree(raw,folder/'storage/liquidity/raw')
         initialize(folder)
+        if args.prepare_migration:
+            if args.worker or args.self_test or args.import_legacy:raise ValueError('Migration preparation is a separate launcher mode')
+            prepare_migration(folder,args.no_browser);return 0
+        if (folder/'migration-pending.json').exists():
+            if args.worker or args.self_test or args.no_browser:raise ValueError('Migration is pending. Workers are disabled until a verified transfer and handover; use --prepare-migration to view status.')
+            prepare_migration(folder);return 0
         if args.public_origin:
             if args.worker:raise ValueError('Configure the origin through the main launcher')
             from Section_11_UI_UX.server import public_access
@@ -174,6 +208,11 @@ def main(argv=None):
             from Section_4_Features.execution.engine import Engine
             from Section_4_Features.execution import checkpoint
             import tkinter
+            from Section_12_Research.cli import strategy_analyzer_workspace
+            from Section_15_Execution_Bot import dashboard
+            import numpy,pandas,jsonschema
+            assert (strategy_analyzer_workspace.ASSETS/'index.html').is_file()
+            assert (dashboard.WEB/'index.html').is_file()
             tkinter.Tcl().eval('info patchlevel')
             if getattr(sys,'frozen',False):
                 import ssl
@@ -188,6 +227,10 @@ def main(argv=None):
         check_compatibility(folder)
         from Section_11_UI_UX.server import auth
         if args.setup:setup_account(folder,console=True);return 0
+        if not auth.USERS_FILE.exists() and getattr(sys,'frozen',False) and sys.platform=='darwin' and not args.no_browser:
+            choice=first_launch_choice()
+            if choice=='migration':prepare_migration(folder);return 0
+            if choice!='new':return 0
         if not auth.USERS_FILE.exists():
             if args.no_browser:raise ValueError('Create accounts first with --setup')
             setup_account(folder)
@@ -238,4 +281,11 @@ if __name__=='__main__':
     except (OSError,ValueError,RuntimeError,sqlite3.Error) as error:
         if os.environ.get('TRADINGBOT_DEBUG'):
             import traceback;traceback.print_exc()
-        print('Trading Indicator:',error,file=sys.stderr);raise SystemExit(1)
+        print('Trading Indicator:',error,file=sys.stderr)
+        if getattr(sys,'frozen',False) and sys.platform=='darwin' and not {'--worker','--no-browser','--self-test'}.intersection(sys.argv):
+            try:
+                import tkinter as tk
+                from tkinter import messagebox
+                window=tk.Tk();window.withdraw();messagebox.showerror('Trading Indicator',str(error),parent=window);window.destroy()
+            except Exception:pass
+        raise SystemExit(1)

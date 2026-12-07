@@ -6,12 +6,17 @@ on:
         description: Python version matching production memory
         default: "3.14"
         required: true
+      target:
+        description: Native build target
+        type: choice
+        options: [all, intel-macos]
+        default: all
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-14, macos-15-intel]
+        os: ${{ fromJSON(inputs.target == 'intel-macos' && '["macos-15-intel"]' || '["ubuntu-latest","windows-latest","macos-14","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +28,23 @@ jobs:
       - name: Smoke test frozen app
         run: python packaging/smoke.py
       - run: python packaging/archive.py
+      - name: Build Intel Mac installer
+        if: matrix.os == 'macos-15-intel'
+        run: python packaging/build_macos_installer.py
+      - name: Validate Intel Mac installer payload
+        if: matrix.os == 'macos-15-intel'
+        run: |
+          pkgutil --expand-full dist/TradingIndicator-Intel-macOS.pkg build/pkg-inspection
+          test -f build/pkg-inspection/TradingIndicator-component.pkg/Payload/TradingIndicator.app/Contents/MacOS/TradingIndicator
+          python -c "import json; print(json.load(open('dist/TradingIndicator-Intel-macOS.pkg.json')))"
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15-intel'
+        with:
+          name: TradingIndicator-Intel-macOS-Installer
+          path: |
+            dist/*.pkg
+            dist/*.pkg.sha256
+            dist/*.pkg.json
       - uses: actions/upload-artifact@v4
         with:
           name: TradingIndicator-${{ runner.os }}-${{ runner.arch }}
