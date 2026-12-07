@@ -213,6 +213,16 @@ def main(argv=None):
             import numpy,pandas,jsonschema
             assert (strategy_analyzer_workspace.ASSETS/'index.html').is_file()
             assert (dashboard.WEB/'index.html').is_file()
+            # Exercise the two bundled workspaces on ephemeral loopback ports.
+            from threading import Thread
+            from urllib.request import urlopen
+            workspace=strategy_analyzer_workspace.Workspace(directory=folder/'self-test-analysis')
+            for server in (strategy_analyzer_workspace.make_server(workspace,port=0),dashboard.Server(folder/'accounts/self-test-paper.sqlite3',0)):
+                thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+                try:
+                    with urlopen(f'http://127.0.0.1:{server.server_port}/',timeout=5) as response:
+                        assert response.status==200 and b'<html' in response.read().lower(),'Bundled workspace did not serve HTML'
+                finally:server.shutdown();server.server_close();thread.join(timeout=5)
             tkinter.Tcl().eval('info patchlevel')
             if getattr(sys,'frozen',False):
                 import ssl

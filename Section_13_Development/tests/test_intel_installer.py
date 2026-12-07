@@ -26,6 +26,19 @@ class IntelInstallerTests(unittest.TestCase):
     def test_non_native_host_cannot_claim_to_build_an_intel_installer(self):
         with patch.object(installer.platform,'system',return_value='Linux'):
             with self.assertRaisesRegex(RuntimeError,'Intel macOS'):installer.build('missing.app','output.pkg')
+    def test_native_builder_stages_a_fixed_root_and_records_unsigned_status(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);app=root/'TradingIndicator.app';executable=app/'Contents/MacOS/TradingIndicator';executable.parent.mkdir(parents=True);executable.write_bytes(b'test')
+            output=root/'output.pkg';calls=[]
+            def run(command,**kwargs):
+                calls.append(command)
+                if command[0]=='productbuild':Path(command[-1]).write_bytes(b'fake test package')
+            with patch.object(installer.platform,'system',return_value='Darwin'),patch.object(installer.platform,'machine',return_value='x86_64'),patch.object(installer.subprocess,'check_output',return_value='x86_64'),patch.object(installer.subprocess,'run',side_effect=run):
+                metadata=installer.build(app,output)
+            build=next(command for command in calls if command[0]=='pkgbuild')
+            self.assertIn('--root',build);self.assertNotIn('--component',build)
+            self.assertFalse(metadata['installer_signed']);self.assertFalse(metadata['data_included']);self.assertFalse(metadata['notarized'])
+            self.assertTrue(output.with_suffix('.pkg.sha256').is_file())
     def test_destination_hold_creates_no_market_or_account_database_and_blocks_workers(self):
         with tempfile.TemporaryDirectory() as folder:
             command=[sys.executable,str(ROOT/'portable_app.py'),'--data-dir',folder]

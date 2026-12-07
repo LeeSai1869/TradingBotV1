@@ -38,9 +38,11 @@ def build(app,output,version='0.2.0',identity=None):
         staging=Path(folder);resources=staging/'resources';resources.mkdir()
         (resources/'welcome.html').write_text('<html><body><h2>Trading Indicator for Intel Mac</h2><p>Installs the app and its Python runtime in Applications. No Python, Node, Rust or Tauri installation is required.</p><p>Requires macOS 13 or newer. Accounts and market data are not included.</p></body></html>')
         (resources/'conclusion.html').write_text('<html><body><h2>Application installed</h2><p>Open TradingIndicator from Applications. For a laptop migration, select Prepare for migration on first launch. Keep the old laptop running; do not start a second data writer yet.</p><p>Your data stays separate from the app. Installing or updating the app does not transfer or delete your data.</p></body></html>')
+        root=staging/'payload';root.mkdir()
+        subprocess.run(['ditto',str(app),str(root/app.name)],check=True)
         component=staging/'TradingIndicator-component.pkg'
         plist=staging/'components.plist';plist.write_bytes(plistlib.dumps([{'RootRelativeBundlePath':app.name,'BundleIsRelocatable':False,'BundleIsVersionChecked':True,'BundleHasStrictIdentifier':True}]))
-        subprocess.run(['pkgbuild','--component',str(app),'--component-plist',str(plist),'--install-location','/Applications','--identifier',IDENTIFIER,'--version',version,str(component)],check=True)
+        subprocess.run(['pkgbuild','--root',str(root),'--ownership','recommended','--component-plist',str(plist),'--install-location','/Applications','--identifier',IDENTIFIER,'--version',version,str(component)],check=True)
         xml=staging/'distribution.xml';xml.write_text(distribution(version))
         command=['productbuild','--distribution',str(xml),'--package-path',str(staging),'--resources',str(resources)]
         if identity:command+=['--sign',identity]

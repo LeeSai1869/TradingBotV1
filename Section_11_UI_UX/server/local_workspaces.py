@@ -1,8 +1,6 @@
 """Local authenticated workspace launch; no paper trading worker is started."""
 from threading import Lock,Thread
-from pathlib import Path
 import webbrowser
-from Section_1_Global_Core.paths import data_path
 from . import admin_routes,strategy_workspace
 from .public_access import same_origin
 
@@ -14,7 +12,8 @@ def paper_url():
     with _lock:
         if _paper is None:
             from Section_15_Execution_Bot.dashboard import Server
-            path=data_path('accounts/paper-bot.sqlite3',Path.home()/'.tradingindicator/paper-bot.sqlite3')
+            from Section_15_Execution_Bot.__main__ import DEFAULT_DB
+            path=DEFAULT_DB
             path.parent.mkdir(parents=True,exist_ok=True)
             _paper=Server(path,0)
             Thread(target=_paper.serve_forever,name='paper-dashboard',daemon=True).start()

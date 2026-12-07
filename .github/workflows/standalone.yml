@@ -30,7 +30,17 @@ jobs:
       - run: python packaging/archive.py
       - name: Build Intel Mac installer
         if: matrix.os == 'macos-15-intel'
-        run: python packaging/build_macos_installer.py
+        run: |
+          python - <<'PYBUILD'
+          import subprocess,sys
+          result=subprocess.run([sys.executable,'packaging/build_macos_installer.py'],text=True,capture_output=True)
+          print(result.stdout)
+          print(result.stderr)
+          if result.returncode:
+              for line in result.stderr.splitlines()[-16:]:
+                  print('::error::'+line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          raise SystemExit(result.returncode)
+          PYBUILD
       - name: Validate Intel Mac installer payload
         if: matrix.os == 'macos-15-intel'
         run: |
