@@ -1,12 +1,12 @@
 # Trading Indicator — Intel Mac test installer
 
-Source: 621ceb0851dac6785ed0df8f0e8126385210101a
+Source: 8a72f6243d3ff24e24e509731964c7032e1ec573
 
 Open TradingIndicator-Intel-macOS.pkg on the receiving Intel Mac (macOS 13 or newer).
 Choose Prepare for migration on first launch. No developer tools are needed.
 
-This is an unsigned, not-notarized test installer. Network/USB memory transfer is
-not implemented in this build. Keep the original app and data intact. Installing
+This is an unsigned, not-notarized test installer. USB staging is available when the sender helper is included. Final activation
+is disabled until the complete transfer is verified. Keep the original app and data intact. Installing
 this package does not transfer, remove or verify your stored memory. Destination
 workers remain disabled in migration holding mode.
 
