@@ -84,3 +84,24 @@ os._exit(0)
         with closing(sqlite3.connect(frozen.as_uri()+'?mode=ro',uri=True)) as conn:
             self.assertEqual(conn.execute("SELECT length(v) FROM sample WHERE k='0'").fetchone()[0],1000)
             self.assertEqual(conn.execute('PRAGMA quick_check').fetchone()[0],'ok')
+    def test_encrypted_recovery_code_unlocks_same_bytes_and_original_password_remains_valid(self):
+        from Section_1_Global_Core.migration import raw_recovery as recovery
+        self.prepare();self.export(self.a,maximum=1000000);folder=self.batch_path(self.a,1)
+        before={p.name:p.read_bytes() for p in folder.iterdir()}
+        code=recovery.create(self.sender,self.a)
+        envelope=(folder.parent/'unlock.json').read_text()
+        self.assertNotIn(state.load(self.sender)['key'],envelope)
+        self.assertNotIn(code,envelope)
+        with self.assertRaises(ValueError):raw.receive(self.profile,folder,'TI-AAAAA-AAAAA-AAAAA-AAAAA')
+        self.assertFalse((self.profile/'raw-migrations').exists())
+        raw.receive(self.profile,folder,code.lower())
+        raw.receive(self.profile,folder,self.password)
+        target=self.profile/'raw-migrations'/state.load(self.sender)['session']/'stage/storage/features.db'
+        self.assertEqual(target.read_bytes(),self.original)
+        for name,data in before.items():self.assertEqual((folder/name).read_bytes(),data)
+    def test_recovery_refuses_different_or_changed_manifest(self):
+        from Section_1_Global_Core.migration import raw_recovery as recovery
+        self.prepare();self.export(self.a,maximum=1000000);folder=self.batch_path(self.a,1)
+        envelope=state.load(folder/'manifest.json');envelope['manifest']['batch']=123;state.save(folder/'manifest.json',envelope)
+        with self.assertRaises(ValueError):recovery.create(self.sender,self.a)
+        self.assertFalse((folder.parent/'unlock.json').exists())

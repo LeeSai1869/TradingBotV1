@@ -126,7 +126,7 @@ def prepare_migration(folder,headless=False):
     def receive():
         drive=filedialog.askdirectory(title='Select the USB drive itself',initialdir='/Volumes',parent=window)
         if not drive:return
-        password=simpledialog.askstring('USB transfer','Enter the transfer password created on the original Mac:',show='*',parent=window)
+        password=simpledialog.askstring('USB transfer','Enter the original raw-transfer password or the TI- recovery code. Use the English keyboard:',show='*',parent=window)
         if password is None:return
         root=Path(drive).resolve()
         try:
@@ -309,7 +309,7 @@ def main(argv=None):
                 with closing(sqlite3.connect(destination)) as db:
                     assert db.execute('SELECT v FROM sample').fetchone()[0]==bytes.fromhex('ffee')
                     assert db.execute('SELECT g FROM generated').fetchone()[0]==8
-            from Section_1_Global_Core.migration import raw_snapshot,raw_transfer
+            from Section_1_Global_Core.migration import raw_snapshot,raw_transfer,raw_recovery
             with tempfile.TemporaryDirectory(prefix='raw-verification-',dir=folder) as raw_temp:
                 home=Path(raw_temp);source=home/'fixture.db';drive=home/'usb';drive.mkdir();receiver=home/'receiver';receiver.mkdir();(receiver/'migration-pending.json').write_text('{}')
                 with closing(sqlite3.connect(source)) as connection:connection.executescript('CREATE TABLE sample(id INTEGER PRIMARY KEY,v TEXT); INSERT INTO sample VALUES(1,"unchanged database bytes");')
@@ -319,7 +319,8 @@ def main(argv=None):
                 raw_snapshot.prepare(home,state,password,[(source,'storage/klines.db')],clone=clone,manage_services=False,minimum_free=0)
                 batch=raw_transfer.export(state,drive,max_bytes=1000000,chunk_size=65536)
                 identity=usb_session.load(state)['session'];path=drive/'TradingIndicator-RawTransfer'/identity/'batch-00001'
-                imported=raw_transfer.receive(receiver,path,password)
+                recovery_code=raw_recovery.create(state,drive)
+                imported=raw_transfer.receive(receiver,path,recovery_code)
                 assert imported['status']=='RAW_STAGED_ONLY' and imported['activation_allowed'] is False
                 assert (receiver/'raw-migrations'/identity/'stage/storage/klines.db').read_bytes()==source.read_bytes()
                 assert (receiver/'migration-pending.json').exists()

@@ -135,7 +135,8 @@ def receive(profile,batch,password,progress=None):
     if not (profile/'migration-pending.json').is_file():raise ValueError('Destination must remain in migration holding mode')
     envelope=session.load(batch/'manifest.json');value=envelope['manifest'];identity=value['session']
     if value.get('format')!=2 or value.get('mode')!='DIRECT_FILE_BYTES' or len(identity)!=32 or any(c not in '0123456789abcdef' for c in identity):raise ValueError('Invalid raw session')
-    key=usb.password_key(password,bytes.fromhex(value['salt']));usb.verify(key,value,envelope['mac'])
+    from . import raw_recovery
+    key=raw_recovery.authenticate(batch,envelope,password)
     if value.get('activation_allowed') is not False:raise ValueError('Only inactive raw imports are permitted')
     home=profile/'raw-migrations'/identity;home.mkdir(parents=True,exist_ok=True,mode=0o700);os.chmod(home,0o700)
     catalog=home/'catalog.json'

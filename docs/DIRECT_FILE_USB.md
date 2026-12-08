@@ -91,3 +91,26 @@ corruption and retry, changed snapshots, and service restoration on failure.
 The native Intel frozen smoke tests APFS clone independence and a full encrypted
 raw roundtrip without launching production agents. General public installer
 signing/notarization and final migration activation remain separate release gates.
+
+## Receiver authentication recovery (0.5.1)
+
+After the source has verified the USB manifest with its saved session key,
+`raw unlock --usb DRIVE` can issue a private `TI-` recovery code for that existing
+session. This command reads the sender state atomically and may run while the
+other USB exports. It writes only a small session-local unlock.json file, after
+checking the USB session identity and manifest MAC. It does not copy database
+bytes again, reset the session, change the original password, or expose a plaintext
+session key on the USB. AES-GCM wraps the key under a scrypt-derived key from a
+cryptographically random 20-character unambiguous ASCII code (about 99 bits).
+The code is printed in the original Mac's terminal only. Do not paste it into chat.
+A person with both the code and the recovery file can unlock this session; keep
+both access and screenshots private. Regenerating the USB wrapper is not revocation
+of an older wrapper/code pair that somebody retained.
+
+Install 0.5.1 on the Intel receiver before using this code. The import dialog accepts
+the original raw password or TI recovery code. Recovery code case, spaces and
+hyphens are normalized; original passwords are not silently normalized or changed.
+The recovered key must still authenticate the original manifest and each encrypted
+chunk. Wrong codes, changed session identities and damaged recovery files fail
+before import. The receipts remain signed with the original session key, so the
+source's existing raw acknowledgement command continues to work.
