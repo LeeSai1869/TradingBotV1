@@ -95,9 +95,13 @@ def acknowledge(state_file,drive):
     folder=Path(drive)/'TradingIndicator-RawTransfer'/state['session']/f'batch-{pending["batch"]:05d}'
     envelope=session.load(folder/'receipt.json');receipt=envelope['receipt'];usb.verify(bytes.fromhex(state['key']),receipt,envelope['mac'])
     if receipt!={'session':state['session'],'batch':pending['batch'],'packets':pending['packets'],'archived_and_imported':True,'activation_allowed':False}:raise ValueError('Receipt does not acknowledge this exact raw batch')
+    missing=0
     for packet in pending['packets']:
         path=session.safe_file(folder,packet['file'])
-        if not path.exists() and pending.get('clearing'):continue
+        # The authenticated exact receipt already proves archived/imported bytes.
+        # A lost transport copy must not block retiring that completed batch.
+        if not path.exists():
+            missing+=1;continue
         if session.digest(path)!=packet['sha256']:raise ValueError('USB transport bytes changed; no cleanup allowed')
     pending['clearing']=True;session.save(state_file,state)
     for packet in pending['packets']:
@@ -106,7 +110,7 @@ def acknowledge(state_file,drive):
     if outstanding:state['outstanding'].pop(0)
     else:state['batch']=pending['batch']+1;state['pending']=None
     session.save(state_file,state)
-    return {'source_data_retained':True,'snapshot_retained':True,'receiver_archive_retained':True}
+    return {'source_data_retained':True,'snapshot_retained':True,'receiver_archive_retained':True,'already_missing_transport_chunks':missing}
 
 
 def decrypt(path,key,packet,temporary):
