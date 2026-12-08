@@ -147,6 +147,11 @@ def receive(profile,batch,password,progress=None):
         if shutil.disk_usage(home).free<required:raise ValueError('Receiver needs space for the reconstructed files plus retained encrypted archives')
         session.save(catalog,value['files'])
     ledger=home/'receiver.sqlite3';archive=home/'archive'/f'batch-{value["batch"]:05d}';archive.mkdir(parents=True,exist_ok=True)
+    recovery=batch.parent/'unlock.json'
+    if recovery.is_file():
+        if recovery.stat().st_size>16384:raise ValueError('Recovery file exceeds its size limit')
+        recovery_sha=session.digest(recovery)
+        session.archive_packet(recovery,archive/('unlock-'+recovery_sha+'.json'),recovery_sha)
     with closing(sqlite3.connect(ledger)) as conn:
         conn.execute('CREATE TABLE IF NOT EXISTS chunks(number INTEGER PRIMARY KEY,sha TEXT NOT NULL,idx INTEGER,position INTEGER,length INTEGER,plain_sha TEXT)');conn.execute('CREATE TABLE IF NOT EXISTS files(idx INTEGER PRIMARY KEY,offset INTEGER NOT NULL)');conn.commit()
         for packet in value['packets']:

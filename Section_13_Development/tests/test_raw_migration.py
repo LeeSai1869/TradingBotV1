@@ -95,6 +95,7 @@ os._exit(0)
         with self.assertRaises(ValueError):raw.receive(self.profile,folder,'TI-AAAAA-AAAAA-AAAAA-AAAAA')
         self.assertFalse((self.profile/'raw-migrations').exists())
         raw.receive(self.profile,folder,code.lower())
+        self.assertTrue(list((self.profile/'raw-migrations').rglob('unlock-*.json')))
         raw.receive(self.profile,folder,self.password)
         target=self.profile/'raw-migrations'/state.load(self.sender)['session']/'stage/storage/features.db'
         self.assertEqual(target.read_bytes(),self.original)
