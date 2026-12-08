@@ -32,10 +32,10 @@ def create(state_file,drive):
     return code
 
 
-def open_key(batch,code,identity):
+def open_key(batch,code,identity,recovery_file=None):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.exceptions import InvalidTag
-    value=session.load(Path(batch).parent/'unlock.json')
+    value=session.load(recovery_file or Path(batch).parent/'unlock.json')
     context={'format':1,'kind':'RAW_KEY_RECOVERY','session':identity}
     if any(value.get(k)!=v for k,v in context.items()):raise ValueError('Recovery file belongs to a different session')
     salt=bytes.fromhex(value['salt']);nonce=bytes.fromhex(value['nonce']);wrapped=bytes.fromhex(value['wrapped_key'])
@@ -45,10 +45,18 @@ def open_key(batch,code,identity):
     except InvalidTag as error:raise ValueError('Recovery code did not authenticate. Use the English keyboard and check every group') from error
 
 
-def authenticate(batch,value,password):
+def authenticate(batch,value,password,recovery_files=()):
     key=usb.password_key(password,bytes.fromhex(value['manifest']['salt']))
     try:usb.verify(key,value['manifest'],value['mac']);return key
-    except ValueError:
-        if not (Path(batch).parent/'unlock.json').is_file():raise
-    key=open_key(batch,password,value['manifest']['session'])
-    usb.verify(key,value['manifest'],value['mac']);return key
+    except ValueError as error:original_error=error
+    candidates=[Path(batch).parent/'unlock.json',*recovery_files]
+    candidates=[path for path in candidates if path.is_file()]
+    if not candidates:raise original_error
+    normalized(password)
+    for path in candidates:
+        if path.stat().st_size>16384:continue
+        try:
+            key=open_key(batch,password,value['manifest']['session'],recovery_file=path)
+            usb.verify(key,value['manifest'],value['mac']);return key
+        except ValueError:continue
+    raise ValueError('Recovery code did not authenticate. Use the English keyboard and check every group')

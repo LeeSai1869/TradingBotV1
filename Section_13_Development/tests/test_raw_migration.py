@@ -106,3 +106,12 @@ os._exit(0)
         envelope=state.load(folder/'manifest.json');envelope['manifest']['batch']=123;state.save(folder/'manifest.json',envelope)
         with self.assertRaises(ValueError):recovery.create(self.sender,self.a)
         self.assertFalse((folder.parent/'unlock.json').exists())
+    def test_archived_recovery_unlocks_following_usb_without_a_new_code(self):
+        from Section_1_Global_Core.migration import raw_recovery as recovery
+        self.prepare();self.export(self.a,maximum=60000);raw.queue(self.sender);self.export(self.b,maximum=1000000)
+        code=recovery.create(self.sender,self.a)
+        raw.receive(self.profile,self.batch_path(self.a,1),code)
+        self.assertFalse((self.batch_path(self.b,2).parent/'unlock.json').exists())
+        raw.receive(self.profile,self.batch_path(self.b,2),code)
+        target=self.profile/'raw-migrations'/state.load(self.sender)['session']/'stage/storage/features.db'
+        self.assertEqual(target.read_bytes(),self.original)
