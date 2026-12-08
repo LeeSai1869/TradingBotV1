@@ -1,0 +1,55 @@
+"""Original-Mac commands for direct file transfer, separate from old row sessions."""
+import argparse
+import getpass
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import sys
+from . import raw_snapshot,raw_transfer,usb_session,usb_sender
+
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command',choices=['probe','snapshot','export','queue','ack','status','restore-services'])
+    parser.add_argument('--source',type=Path,default=Path.cwd())
+    parser.add_argument('--state',type=Path,default=Path.home()/'.tradingbot/migrations/raw-sender.json')
+    parser.add_argument('--usb',type=Path)
+    parser.add_argument('--batch-gb',type=float,default=28)
+    parser.add_argument('--pause-services',action='store_true',help='Explicitly stop the three active launch agents for consistent APFS clones, then restore them')
+    args=parser.parse_args(argv)
+    if args.command=='probe':print(json.dumps(raw_snapshot.probe(args.source.resolve())));return 0
+    if args.command=='status':
+        state=usb_session.load(args.state)
+        print(json.dumps({'phase':state['phase'],'session':state['session'],'copied_bytes':sum(state['offsets'].values()),'total_bytes':sum(f['size'] for f in state['files']),'outstanding_batches':[p['batch'] for p in state['outstanding']],'current_batch':state['pending']['batch'] if state['pending'] else None,'snapshot_free_bytes':shutil.disk_usage(state['snapshot']).free,'activation_allowed':False},indent=2));return 0
+    args.state.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    import fcntl
+    with args.state.with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if args.command=='restore-services':
+            state=usb_session.load(args.state);raw_snapshot.resume_services(state['services']);print('Previously loaded services restored. Original data retained.');return 0
+        if args.command=='snapshot':
+            if not args.pause_services:raise ValueError('Snapshot preparation requires --pause-services; no services have been stopped')
+            if args.state.exists():raise ValueError('A snapshot session already exists; use status/restore-services, not snapshot again')
+            password=getpass.getpass('Create a private raw-transfer password (12+ characters): ')
+            if password!=getpass.getpass('Repeat password: '):raise ValueError('Passwords do not match')
+            print('Testing APFS cloning, then briefly stopping known backend services. Originals are retained.',flush=True)
+            result=raw_snapshot.prepare(args.source,args.state,password,usb_sender.sources(args.source.resolve()),raw_snapshot.config_sources(args.source.resolve()))
+            print(json.dumps(result,indent=2));print('Original services restored. Export will read frozen file bytes only.',flush=True);return 0
+        if not 0<args.batch_gb<=60:raise ValueError('Batch target must be positive and no more than 60 GB; free-space guard also applies')
+        drive=usb_sender.validate_usb(args.usb or usb_sender.choose_usb(),args.source)
+        if args.command=='ack':
+            if input('Clear ONLY receipt-verified raw USB copies? Type REUSE: ')!='REUSE':raise ValueError('No USB files cleared')
+            print(json.dumps(raw_transfer.acknowledge(args.state,drive),indent=2));return 0
+        if args.command=='queue':
+            state=usb_session.load(args.state)
+            if state['pending'] and state['pending']['sealed']:
+                previous=drive/'TradingIndicator-RawTransfer'/state['session']/f"batch-{state['pending']['batch']:05d}"
+                if previous.exists():raise ValueError('Use the other USB for the queued batch')
+                raw_transfer.queue(args.state)
+        print('DIRECT FILE BYTES: no row conversion or feature calculation. Keep USB connected until Batch ready.',flush=True)
+        def progress(info):print(f"Batch {info['batch']} · chunk {info['chunk']} · batch {info['batch_bytes']/1e9:.2f} GB · total {info['total_bytes']/1e9:.2f} GB · {info['mbps']:.1f} MB/s",flush=True)
+        print(json.dumps(raw_transfer.export(args.state,drive,max_bytes=int(args.batch_gb*1e9),progress=progress),indent=2))
+        print('Batch ready. Safely eject, then import with the updated Intel app. Originals and snapshots retained.',flush=True)
+        return 0

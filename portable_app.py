@@ -119,7 +119,7 @@ def prepare_migration(folder,headless=False):
     from tkinter import filedialog,simpledialog,messagebox
     from threading import Thread
     import queue
-    from Section_1_Global_Core.migration import usb_session
+    from Section_1_Global_Core.migration import usb_session,raw_transfer
     events=queue.Queue();busy=[False]
     status=tk.StringVar(value='Waiting for a USB batch.')
     tk.Label(window,textvariable=status,wraplength=540).pack(padx=24,pady=10)
@@ -131,14 +131,15 @@ def prepare_migration(folder,headless=False):
         root=Path(drive).resolve()
         try:
             if os.stat(root).st_dev==os.stat(folder).st_dev:raise ValueError('Select the external USB, not the destination data disk')
-            pointer=usb_session.load(root/'TradingIndicator-Transfer/current.json')
+            raw=(root/'TradingIndicator-RawTransfer/current.json').is_file()
+            pointer=usb_session.load(root/('TradingIndicator-RawTransfer' if raw else 'TradingIndicator-Transfer')/'current.json')
             batch=(root/pointer['batch']).resolve()
-            if not batch.is_relative_to(root/'TradingIndicator-Transfer'):raise ValueError('Invalid USB batch path')
+            if not batch.is_relative_to(root/('TradingIndicator-RawTransfer' if raw else 'TradingIndicator-Transfer')):raise ValueError('Invalid USB batch path')
         except (OSError,ValueError,KeyError) as error:messagebox.showerror('USB import',str(error),parent=window);return
         busy[0]=True;import_button.config(state='disabled');close_button.config(state='disabled');status.set('Verifying, archiving and importing. Leave the USB connected.')
         def run():
             try:
-                result=usb_session.import_batch(folder,batch,password,progress=lambda value:events.put(('progress',value)))
+                result=(raw_transfer.receive if raw else usb_session.import_batch)(folder,batch,password,progress=lambda value:events.put(('progress',value)))
                 events.put(('done',result))
             except Exception as error:events.put(('error',str(error)))
         Thread(target=run,name='usb-staging-import',daemon=True).start()
@@ -157,13 +158,14 @@ def prepare_migration(folder,headless=False):
         window.after(150,poll)
     previews=[]
     def inspect():
-        sessions=sorted((folder/'migrations').glob('*/catalog.json'))
+        raw_sessions=sorted((folder/'raw-migrations').glob('*/catalog.json'))
+        sessions=raw_sessions or sorted((folder/'migrations').glob('*/catalog.json'))
         if len(sessions)!=1:
             messagebox.showinfo('Inspect imported chart','Import the first batch from one migration session before inspecting.',parent=window);return
         if any(process.poll() is None for process in previews):
             messagebox.showinfo('Inspect imported chart','The inspection window is already running. Close and reopen the migration app to end it.',parent=window);return
         prefix=[sys.executable] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).resolve())]
-        previews.append(subprocess.Popen([*prefix,'--data-dir',str(folder),'--inspect-migration',sessions[0].parent.name]))
+        previews.append(subprocess.Popen([*prefix,'--data-dir',str(folder),'--inspect-migration',sessions[0].parent.name,*(['--inspect-raw'] if raw_sessions else [])]))
     tk.Button(window,text='Inspect imported chart (workers OFF)',command=inspect).pack(pady=8)
     def close():
         if busy[0]:return messagebox.showinfo('USB import','Wait for the import to finish.',parent=window)
@@ -223,6 +225,7 @@ def main(argv=None):
     parser.add_argument('--public-origin',help='Save this installation HTTPS proxy origin and exit; no push setup required')
     parser.add_argument('--accounts-from',type=Path)
     parser.add_argument('--include-raw-archive',action='store_true')
+    parser.add_argument('--inspect-raw',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--inspect-migration',help=argparse.SUPPRESS)
     parser.add_argument('--prepare-migration',action='store_true',help='Hold destination inactive; does not transfer data or start workers')
     args=parser.parse_args(argv)
@@ -231,7 +234,7 @@ def main(argv=None):
     if args.inspect_migration:
         if args.worker or args.self_test or args.import_legacy:raise ValueError('Inspection is a separate launcher mode')
         from portable_migration_preview import run
-        return run(folder,args.inspect_migration)
+        return run(folder,args.inspect_migration,raw=args.inspect_raw)
     # Set before importing any storage, account or policy module.
     os.environ['TRADINGBOT_DATA_DIR']=str(folder)
     if getattr(sys,'frozen',False):
@@ -306,6 +309,20 @@ def main(argv=None):
                 with closing(sqlite3.connect(destination)) as db:
                     assert db.execute('SELECT v FROM sample').fetchone()[0]==bytes.fromhex('ffee')
                     assert db.execute('SELECT g FROM generated').fetchone()[0]==8
+            from Section_1_Global_Core.migration import raw_snapshot,raw_transfer
+            with tempfile.TemporaryDirectory(prefix='raw-verification-',dir=folder) as raw_temp:
+                home=Path(raw_temp);source=home/'fixture.db';drive=home/'usb';drive.mkdir();receiver=home/'receiver';receiver.mkdir();(receiver/'migration-pending.json').write_text('{}')
+                with closing(sqlite3.connect(source)) as connection:connection.executescript('CREATE TABLE sample(id INTEGER PRIMARY KEY,v TEXT); INSERT INTO sample VALUES(1,"unchanged database bytes");')
+                state=home/'raw-state.json';password='raw native self test password'
+                clone=raw_snapshot.clone_file if sys.platform=='darwin' else shutil.copy2
+                if sys.platform=='darwin':assert raw_snapshot.probe(home)['clonefile']=='PASS'
+                raw_snapshot.prepare(home,state,password,[(source,'storage/klines.db')],clone=clone,manage_services=False,minimum_free=0)
+                batch=raw_transfer.export(state,drive,max_bytes=1000000,chunk_size=65536)
+                identity=usb_session.load(state)['session'];path=drive/'TradingIndicator-RawTransfer'/identity/'batch-00001'
+                imported=raw_transfer.receive(receiver,path,password)
+                assert imported['status']=='RAW_STAGED_ONLY' and imported['activation_allowed'] is False
+                assert (receiver/'raw-migrations'/identity/'stage/storage/klines.db').read_bytes()==source.read_bytes()
+                assert (receiver/'migration-pending.json').exists()
             if getattr(sys,'frozen',False):
                 import ssl
                 assert ssl.create_default_context().get_ca_certs(), 'Bundled TLS trust roots missing'

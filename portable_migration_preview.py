@@ -7,11 +7,11 @@ import time
 from urllib.parse import urlparse,parse_qs,urlencode,unquote
 
 
-def run(profile,session):
+def run(profile,session,raw=False):
     profile=Path(profile).resolve()
     if not (profile/'migration-pending.json').is_file():raise ValueError('Inspection requires migration holding mode')
     if len(session)!=32 or any(c not in '0123456789abcdef' for c in session):raise ValueError('Invalid migration session')
-    stage=profile/'migrations'/session/'stage'
+    stage=profile/('raw-migrations' if raw else 'migrations')/session/'stage'
     if not (stage/'storage/klines.db').is_file():raise ValueError('Import the first USB batch before inspecting charts')
     os.environ['TRADINGBOT_DATA_DIR']=str(stage)
     (stage/'locks').mkdir(exist_ok=True)

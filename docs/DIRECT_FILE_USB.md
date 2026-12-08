@@ -1,0 +1,93 @@
+# Direct database-file USB transport (0.5)
+
+The row exporter is superseded for this migration. `raw` commands do not iterate
+or serialize database rows, decompress feature dictionaries, convert schemas or
+calculate indicators. They stream frozen file bytes through AES-GCM and SHA-256.
+Encryption changes the transport representation only; the receiver reconstructs
+and rereads the exact original snapshot bytes before acknowledging each chunk.
+
+## Preparation on the original Mac
+
+`TradingIndicator-USB-Sender.pyz raw probe --source PROJECT` first tests native
+APFS `clonefile` on small temporary files. Those temporary test files alone are
+removed. Source databases and previous converted transfer files are untouched.
+
+`raw snapshot --source PROJECT --pause-services` creates a separate private
+`~/.tradingbot/migrations/raw-sender.json` session and a private snapshot below
+`PROJECT/.migration-file-snapshots/UUID`. A private 12+ character password is
+required before pausing anything. Three known agents are considered:
+com.tradingindicator.liverunner, com.tradingindicator.liquidity and
+com.tradingindicator.chart. Only agents that were loaded are restored. The
+inactive legacy com.scalp.liverunner agent is not started.
+
+Preparation validates the saved LaunchAgent plist labels, records recovery
+information before stopping services, waits for other database handles to close,
+opens the original databases with SQLite in existing-file read/write mode so
+normal hot-journal recovery can occur, checkpoints WAL, and holds EXCLUSIVE
+transactions across all databases. It then clones the database files and mapped
+account/configuration files. No full-file-copy fallback is permitted. A remaining
+reader/writer, busy WAL, clone error or inadequate free space aborts preparation.
+The original services are restored in `finally`, including on ordinary errors or
+Ctrl+C. A process kill/power loss needs `raw restore-services` after reboot/review;
+it uses the saved list and does not start agents that were originally inactive.
+Actual pause duration is reported; it is not promised to be a fixed number of
+seconds. Source SQLite recovery/checkpointing may write journal metadata but does
+not perform a row export or new feature computation.
+
+## Space and consistency
+
+APFS clones initially share extents with their source. They are not zero-cost
+forever: later source overwrites retain older blocks for the snapshot. 20 GB of
+free source space is required before preparation and every export chunk. Check
+`raw status` during USB shuttling; the export process is not a permanent free-space
+monitor while stopped. Do not VACUUM, compact, restore, upgrade formulas or rebuild
+large source files during migration. No original data or snapshot is deleted by
+these commands. A future final handover must reconcile changes made after capture.
+
+The original laptop resumes after preparation and stays the sole producer. The
+Intel installation remains held. A baseline at one common quiescent point is not
+proof it includes subsequent source activity. Final data integrity, formula,
+configuration, browser preferences and ownership handover checks remain mandatory.
+Machine-bound push registrations/public origin need separate destination setup.
+
+## USB rotation and receiving
+
+`raw export --usb /Volumes/ESD-USB --batch-gb 28` streams 256 MiB encrypted chunks
+with 1 MiB working buffers directly from the frozen files. There is no source-side
+full temporary export or row conversion. A 2 GB USB reserve also applies. Progress
+shows batch bytes, cumulative session bytes and measured average MB/s. Capacity
+or baseline completion seals the batch; there is no diagnostic time limit.
+`raw queue --usb OTHER_DRIVE --batch-gb 55` can create a second outstanding batch.
+At most two batches may remain unacknowledged. One sender operates at a time.
+Resume unfinished work with `raw export` on its original USB, not `snapshot`.
+
+The updated Intel app recognizes TradingIndicator-RawTransfer/current.json.
+It verifies the signed manifest, archives/authenticates encrypted chunks, writes
+original file bytes into a separate raw-migrations/UUID/parts directory, rereads
+and verifies the written bytes, then commits a resumable chunk ledger. It exposes
+only whole completed files under that session's stage directory. Converted
+migration directories are neither reused nor overwritten. Import batches in order.
+Wrong passwords, changed catalogs, corrupted chunks or offset gaps fail closed.
+The target needs roughly twice the full file size plus 20 GB, because both the
+reconstructed files and encrypted archive are retained. The source clone is never
+used as a full physical scratch copy or uploaded to Git.
+
+`raw ack --usb DRIVE` requires REUSE and a signed exact archived-and-imported
+receipt before clearing only the named raw transport chunks. Receiver archives,
+source databases, frozen snapshots, converted batches and unrelated USB files
+remain. It does not acknowledge or remove old row-export packets.
+
+Inspection uses the existing chart and read-only SQLite handles. Only completed
+raw files are visible; no background collector, alert delivery or calculation
+worker starts. Partial feature/decision files are not opened or reconstructed.
+Nothing in this release activates the destination automatically.
+
+## Verification
+
+Tests cover exact BLOB/generated-column database bytes, live-source changes after
+snapshot capture, WAL checkpoint consistency, the actual SQLITE_READONLY_ROLLBACK
+failure and normal SQLite recovery, two-drive ordered import, wrong passwords,
+corruption and retry, changed snapshots, and service restoration on failure.
+The native Intel frozen smoke tests APFS clone independence and a full encrypted
+raw roundtrip without launching production agents. General public installer
+signing/notarization and final migration activation remain separate release gates.

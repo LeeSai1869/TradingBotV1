@@ -112,7 +112,11 @@ def main(argv=None):
 
 
 def entrypoint():
-    try:return main()
+    try:
+        if len(sys.argv)>1 and sys.argv[1]=='raw':
+            from . import raw_cli
+            return raw_cli.main(sys.argv[2:])
+        return main()
     except KeyboardInterrupt:print('\nStopped. Original data and saved packet progress are retained.',file=sys.stderr);return 130
     except (subprocess.CalledProcessError,ImportError,OSError,ValueError,RuntimeError,sqlite3.Error) as error:print('USB migration:',error,file=sys.stderr);return 1
 
