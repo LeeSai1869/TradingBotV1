@@ -19,5 +19,11 @@
     "source_revision": "8e576e937e28da83008f5f403c9f88065a24ddb7"
   },
   "usb_staging_enabled": true,
-  "sender_sha256": "baac5661c6a5da837fdbf9d62c1f67ee50ef377611e5164d0ab2fa3e2dec3778"
+  "sender_sha256": "a96372897f511bbe11a7b2eeb708598f17d2d306f34830169bedf0b49b0d65e3",
+  "sender_source_revision": "1fb07c4fef7fff9ef846e27d790e226a00a0099d",
+  "sender_validation": {
+    "status": "PASS",
+    "raw_migration_tests": 11,
+    "scope": "source acknowledgement and raw migration regression tests"
+  }
 }
