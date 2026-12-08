@@ -145,3 +145,32 @@ class UsbSessionTests(unittest.TestCase):
                 files=list(Path(exported['batch']).glob('*.tiu'))
                 with self.assertRaises(ValueError):session.import_batch(profile,Path(exported['batch']),'wrong password 456')
                 self.assertTrue(all(file.exists() for file in files));self.assertFalse((profile/'migrations').exists())
+    def test_two_usb_batches_keep_first_until_receipt_and_import_in_order(self):
+        from Section_1_Global_Core.migration import usb_session as session
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);source=root/'source.db';a=root/'a';b=root/'b';a.mkdir();b.mkdir();profile=root/'profile';profile.mkdir();(profile/'migration-pending.json').write_text('{}')
+            with closing(sqlite3.connect(source)) as db:
+                db.execute('CREATE TABLE records(k INTEGER PRIMARY KEY,v BLOB)')
+                db.executemany('INSERT INTO records VALUES (?,?)',[(i,secrets.token_bytes(400)) for i in range(60)]);db.commit()
+            state=root/'sender.json';password='two drive fixture password'
+            with patch.object(session,'RESERVE',0):
+                session.start([(source,'storage/features.db')],state,password)
+                first=session.export_batch(state,a,max_bytes=12000,packet_plain=4000)
+                first_files=list(Path(first['batch']).glob('*.tiu'))
+                session.queue_batch(state)
+                second=session.export_batch(state,b,max_bytes=1000000,packet_plain=4000)
+                self.assertEqual(session.load(state)['pending']['batch'],2)
+                self.assertTrue(all(file.exists() for file in first_files))
+                with self.assertRaises(ValueError):session.queue_batch(state)
+                with self.assertRaises(ValueError):session.import_batch(profile,Path(second['batch']),password)
+                session.import_batch(profile,Path(first['batch']),password)
+                session.import_batch(profile,Path(second['batch']),password)
+                with self.assertRaises(FileNotFoundError):session.acknowledge_batch(state,b,clear_transport=True)
+                session.acknowledge_batch(state,a,clear_transport=True)
+                self.assertEqual(session.load(state)['pending']['batch'],2)
+                self.assertFalse(session.load(state)['outstanding'])
+                session.acknowledge_batch(state,b,clear_transport=True)
+                target=profile/'migrations'/session.load(state)['session']/'stage/storage/features.db'
+                with closing(sqlite3.connect(target)) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM records').fetchone()[0],60)
+                self.assertTrue(source.exists());self.assertTrue((profile/'migration-pending.json').exists())

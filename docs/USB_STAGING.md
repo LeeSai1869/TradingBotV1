@@ -1,4 +1,4 @@
-# Encrypted USB staging — version 0.3
+# Encrypted USB staging — version 0.4
 
 This release stages the large databases while the original app keeps running.
 It does NOT activate a receiver, stop source services, delete original rows,
@@ -50,7 +50,7 @@ separate, mandatory phase. Never remove the holding marker manually.
 
 ## Operator sequence
 
-1. Update the Intel receiver to 0.3 and verify Import USB batch appears in its
+1. Update the Intel receiver to 0.4 and verify Import USB batch appears in its
    holding window. Close that holding window before installing an update; the
    marker/profile is retained. The original laptop keeps running throughout.
 2. On the ORIGINAL Mac only, use its existing `.venv-build` Python to run the
@@ -86,3 +86,25 @@ repeat-safe archive/receipts and preservation of originals/unrelated USB files.
 Native Intel frozen smoke additionally runs an encrypted staging round-trip.
 A synthetic 5,000-row local write fixture observed about 0.025 ms additional work
 per insert with capture; this is not a production throughput or energy guarantee.
+
+## Two-USB rotation (0.4)
+
+`queue --usb /Volumes/ESD-USB --batch-gb 28` retains the previous sealed batch
+without requiring its receipt and starts/resumes batch 2 on the other drive.
+At most two batches may be outstanding. The receiver must import them in order.
+`ack --usb ORIGINAL_DRIVE` verifies the oldest receipt and, after explicit REUSE,
+clears only that acknowledged batch's transport packets. It does not disturb an
+in-progress or sealed second batch. Once the oldest has been acknowledged,
+`queue` can retain the second and prepare the next batch on the returned drive.
+Use `queue` to resume an unfinished second batch; never start a new session.
+The sender defaults to a 24-hour time ceiling and a 2 GB USB reserve; source
+space protection remains 8 GB. Capture pressure may still seal a smaller batch.
+28 GB is a target cap, not a guarantee when time/capture/space limits intervene.
+
+The Intel holding window offers Inspect imported chart (workers OFF). It launches
+the existing chart in a separate local process, forces SQLite connections to
+read-only, refuses all POST actions and all non-allowlisted APIs, and never starts
+alert/push/live/download/calculation workers. Only received data is visible;
+missing features are not recomputed. Configuration/account migration and final
+cross-database reconciliation are still mandatory before production activation.
+Source processing continues normally. Closing the holding window ends inspection.

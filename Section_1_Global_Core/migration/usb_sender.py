@@ -39,13 +39,13 @@ def sources(project):
 
 def _main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['start','next','status'])
+    parser.add_argument('command',choices=['start','next','queue','ack','status'])
     parser.add_argument('--source',type=Path,default=Path.cwd())
     parser.add_argument('--usb',type=Path)
     parser.add_argument('--state',type=Path,default=Path.home()/'.tradingbot/migrations/usb-sender.json')
     parser.add_argument('--enable-change-tracking',action='store_true',help='Explicitly allow bounded migration metadata and triggers in source SQLite databases')
     parser.add_argument('--batch-gb',type=float,default=50)
-    parser.add_argument('--minutes',type=float,default=60)
+    parser.add_argument('--minutes',type=float,default=1440)
     args=parser.parse_args(argv)
     if args.command=='status':
         state=session.load(args.state)
@@ -54,9 +54,9 @@ def _main(argv=None):
             with closing(usb.readonly(item['source'])) as conn:
                 invalid,nkeys,maxkeys=conn.execute('SELECT invalid,nkeys,maxkeys FROM __ti_usb_state').fetchone()
             capture.append({'database':item['target'],'invalid':bool(invalid),'pending_keys':nkeys,'key_limit':maxkeys,'source_free_bytes':shutil.disk_usage(Path(item['source']).parent).free})
-        print(json.dumps({'session':state['session'],'status':state['status'],'next_batch':state['next_batch'],'awaiting_import':bool(state['pending'] and state['pending'].get('sealed')),'baseline_complete':all('tables' in d and all(t['done'] for t in d['tables']) for d in state['databases']),'capture':capture,'activation_allowed':False},indent=2));return 0
+        print(json.dumps({'session':state['session'],'status':state['status'],'next_batch':state['next_batch'],'awaiting_import':bool(state.get('outstanding') or state['pending'] and state['pending'].get('sealed')),'outstanding_batches':[p['batch'] for p in state.get('outstanding',[])],'baseline_complete':all('tables' in d and all(t['done'] for t in d['tables']) for d in state['databases']),'capture':capture,'activation_allowed':False},indent=2));return 0
 
-    if not 0<args.batch_gb<=50 or not 0<args.minutes<=120:raise ValueError('Use at most 50 GB and 120 minutes per batch')
+    if not 0<args.batch_gb<=50 or not 0<args.minutes<=2880:raise ValueError('Use at most 50 GB and 2880 minutes per batch')
     project=args.source.expanduser().resolve();drive=validate_usb(args.usb or choose_usb(),project)
     if args.command=='start':
         if not args.enable_change_tracking:raise ValueError('Starting requires --enable-change-tracking; existing source rows will not be removed or changed')
@@ -68,8 +68,20 @@ def _main(argv=None):
         signature=subprocess.check_output([sys.executable,'-c','from Section_4_Features.execution.components import current_signature; print(current_signature())'],cwd=project,env=env,text=True).strip().splitlines()[-1]
         if not re.fullmatch('[a-f0-9]{64}',signature):raise ValueError('Could not identify the production formula version')
         session.start(sources(project),args.state,password,source_info={'python':platform.python_version(),'sqlite':sqlite3.sqlite_version,'formula_signature':signature})
+    elif args.command=='queue':
+        state=session.load(args.state)
+        if state['pending'] and state['pending'].get('sealed'):
+            previous=drive/'TradingIndicator-Transfer'/state['session']/f"batch-{state['pending']['batch']:05d}"
+            if previous.exists():raise ValueError('Queue the second batch on the OTHER USB; existing files are retained')
+            session.queue_batch(args.state)
+        elif not state.get('outstanding'):
+            raise ValueError('No previous sealed batch is awaiting import')
+    elif args.command=='ack':
+        if input('Clear only verified USB transport copies? Type REUSE: ')!='REUSE':raise ValueError('USB files retained')
+        print(json.dumps(session.acknowledge_batch(args.state,drive,clear_transport=True),indent=2));return 0
     else:
         state=session.load(args.state)
+        if state.get('outstanding'):raise ValueError('Use queue to resume the second batch, or ack to acknowledge the oldest batch')
         if state['pending'] and state['pending'].get('sealed'):
             print('The previous batch must be archived and imported on the receiving Mac first.',flush=True)
             answer=input('Reuse only the verified USB transport copies? Originals and receiver archives stay intact. Type REUSE to proceed: ')
@@ -78,7 +90,7 @@ def _main(argv=None):
     print('Writing encrypted staging packets directly to USB. Do not unplug until this command finishes.',flush=True)
     def progress(value):
         if value['packet']%10==0:print(f"Packet {value['packet']}: {value['bytes']/10**9:.2f} GB written in this pass",flush=True)
-    result=session.export_batch(args.state,drive,max_bytes=int(args.batch_gb*10**9),time_budget=args.minutes*60,progress=progress)
+    result=session.export_batch(args.state,drive,max_bytes=int(args.batch_gb*10**9),time_budget=args.minutes*60,progress=progress,reserve_bytes=2_000_000_000)
     pointer={'session':session.load(args.state)['session'],'batch':str(Path(result['batch']).relative_to(drive))}
     session.save(drive/'TradingIndicator-Transfer/current.json',pointer)
     print(json.dumps(result,indent=2))
@@ -102,6 +114,6 @@ def main(argv=None):
 def entrypoint():
     try:return main()
     except KeyboardInterrupt:print('\nStopped. Original data and saved packet progress are retained.',file=sys.stderr);return 130
-    except (ImportError,OSError,ValueError,RuntimeError,sqlite3.Error) as error:print('USB migration:',error,file=sys.stderr);return 1
+    except (subprocess.CalledProcessError,ImportError,OSError,ValueError,RuntimeError,sqlite3.Error) as error:print('USB migration:',error,file=sys.stderr);return 1
 
 if __name__=='__main__':raise SystemExit(entrypoint())

@@ -108,7 +108,7 @@ def export_batch(session_file,usb_root,max_bytes=50_000_000_000,packet_plain=PAC
         ceilings={}
         for i,item in enumerate(state['databases']):
             with closing(usb.readonly(item['source'])) as conn:ceilings[str(i)]=conn.execute(f'SELECT MAX(seq) FROM {usb.PREFIX}changes').fetchone()[0] or 0
-        state['pending']={'batch':state['next_batch'],'packets':[],'sealed':False,'delta_done':[],'delta_after':{},'delta_ceilings':ceilings};save(session_file,state)
+        state['pending']={'batch':state['next_batch'],'packets':[],'sealed':False,'delta_done':[],'delta_after':dict(state.get('sent_through',{})),'delta_ceilings':ceilings};save(session_file,state)
     batch=root/'TradingIndicator-Transfer'/state['session']/f'batch-{state["pending"]["batch"]:05d}';batch.mkdir(parents=True,exist_ok=True)
     for item in state['pending']['packets']:
         if digest(safe_file(batch,item['file']))!=item['sha256']:raise ValueError('An unfinished batch is missing or damaged; do not advance its source cursor')
@@ -148,7 +148,7 @@ def export_batch(session_file,usb_root,max_bytes=50_000_000_000,packet_plain=PAC
         # Seal early if capture pressure rises; never clear unacknowledged keys.
         pressure=False
         for item in state['databases']:
-            if shutil.disk_usage(Path(item['source']).parent).free<reserve:raise ValueError('Source free space is low; originals and partial progress are retained')
+            if shutil.disk_usage(Path(item['source']).parent).free<RESERVE:raise ValueError('Source free space is low; originals and partial progress are retained')
             with closing(usb.readonly(item['source'])) as conn:
                 usb.check_capture(conn,state['session'],item['signature'])
                 n,maximum=conn.execute(f'SELECT nkeys,maxkeys FROM {usb.PREFIX}state').fetchone();pressure=pressure or n>=maximum//4
@@ -228,8 +228,26 @@ def import_batch(profile,batch,password,progress=None):
     save(batch/'receipt.json',{'receipt':receipt,'mac':usb.sign(master,receipt)})
     return {'status':'STAGED_ONLY','batch':value['batch'],'archive':str(archive),'baseline_complete':value['baseline_complete'],'activation_allowed':False}
 
-def acknowledge_batch(session_file,usb_root,clear_transport=False):
+def queue_batch(session_file):
+    """Keep a sealed batch unacknowledged while preparing the other USB."""
     state=load(session_file);pending=state['pending']
+    if not pending or not pending.get('sealed'):raise ValueError('Finish the current batch before queueing another')
+    if pending.get('clearing'):raise ValueError('Finish acknowledged USB cleanup before queueing another')
+    outstanding=state.setdefault('outstanding',[])
+    if outstanding:raise ValueError('Two batches are already outstanding; import and acknowledge the oldest first')
+    validate_sender(state)
+    outstanding.append(pending)
+    through=state.setdefault('sent_through',{})
+    for packet in pending['packets']:
+        if packet['database'] is not None:
+            name=str(packet['database']);through[name]=max(through.get(name,0),packet.get('ack',0))
+    state['next_batch']=max(state['next_batch'],pending['batch']+1)
+    state['pending']=None;save(session_file,state)
+    return {'status':'PREVIOUS_BATCH_RETAINED','batch':pending['batch']}
+
+
+def acknowledge_batch(session_file,usb_root,clear_transport=False):
+    state=load(session_file);outstanding=state.get('outstanding',[]);pending=outstanding[0] if outstanding else state['pending']
     if not pending or not pending.get('sealed'):raise ValueError('No completed outgoing batch is waiting for a receipt')
     batch=Path(usb_root).resolve()/'TradingIndicator-Transfer'/state['session']/f'batch-{pending["batch"]:05d}'
     envelope=load(batch/'receipt.json');receipt=envelope['receipt'];usb.verify(key(state),receipt,envelope['mac'])
@@ -249,5 +267,9 @@ def acknowledge_batch(session_file,usb_root,clear_transport=False):
     for packet in pending['packets']:
         file=safe_file(batch,packet['file'])
         if file.exists():file.unlink()
-    state['next_batch']+=1;state['pending']=None;save(session_file,state)
+    if outstanding:
+        outstanding.pop(0)
+    else:
+        state['next_batch']=max(state['next_batch'],pending['batch']+1);state['pending']=None
+    save(session_file,state)
     return {'status':'READY_FOR_NEXT_BATCH','source_data_retained':True,'receiver_archive_retained':True}

@@ -155,9 +155,24 @@ def prepare_migration(folder,headless=False):
                     else:status.set('Import paused: '+value);messagebox.showerror('USB import paused',value+'\nOriginal data and completed packet progress are retained.',parent=window)
         except queue.Empty:pass
         window.after(150,poll)
+    previews=[]
+    def inspect():
+        sessions=sorted((folder/'migrations').glob('*/catalog.json'))
+        if len(sessions)!=1:
+            messagebox.showinfo('Inspect imported chart','Import the first batch from one migration session before inspecting.',parent=window);return
+        if any(process.poll() is None for process in previews):
+            messagebox.showinfo('Inspect imported chart','The inspection window is already running. Close and reopen the migration app to end it.',parent=window);return
+        prefix=[sys.executable] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).resolve())]
+        previews.append(subprocess.Popen([*prefix,'--data-dir',str(folder),'--inspect-migration',sessions[0].parent.name]))
+    tk.Button(window,text='Inspect imported chart (workers OFF)',command=inspect).pack(pady=8)
+    def close():
+        if busy[0]:return messagebox.showinfo('USB import','Wait for the import to finish.',parent=window)
+        for process in previews:
+            if process.poll() is None:process.terminate()
+        window.destroy()
     import_button=tk.Button(window,text='Import USB batch',command=receive);import_button.pack(pady=8)
-    close_button=tk.Button(window,text='Close',command=window.destroy);close_button.pack(pady=12)
-    window.protocol('WM_DELETE_WINDOW',lambda:messagebox.showinfo('USB import','Wait for the current import to finish before closing.',parent=window) if busy[0] else window.destroy())
+    close_button=tk.Button(window,text='Close',command=close);close_button.pack(pady=12)
+    window.protocol('WM_DELETE_WINDOW',lambda:messagebox.showinfo('USB import','Wait for the current import to finish before closing.',parent=window) if busy[0] else close())
     window.after(150,poll);window.mainloop()
 
 
@@ -208,10 +223,15 @@ def main(argv=None):
     parser.add_argument('--public-origin',help='Save this installation HTTPS proxy origin and exit; no push setup required')
     parser.add_argument('--accounts-from',type=Path)
     parser.add_argument('--include-raw-archive',action='store_true')
+    parser.add_argument('--inspect-migration',help=argparse.SUPPRESS)
     parser.add_argument('--prepare-migration',action='store_true',help='Hold destination inactive; does not transfer data or start workers')
     args=parser.parse_args(argv)
     if (args.accounts_from or args.include_raw_archive) and not args.import_legacy:parser.error('Account/raw import requires --import-legacy')
     folder=(args.data_dir or Path(os.environ.get('TRADINGBOT_DATA_DIR',Path.home()/'TradingIndicatorData'))).expanduser().resolve()
+    if args.inspect_migration:
+        if args.worker or args.self_test or args.import_legacy:raise ValueError('Inspection is a separate launcher mode')
+        from portable_migration_preview import run
+        return run(folder,args.inspect_migration)
     # Set before importing any storage, account or policy module.
     os.environ['TRADINGBOT_DATA_DIR']=str(folder)
     if getattr(sys,'frozen',False):
@@ -245,6 +265,8 @@ def main(argv=None):
             sys.argv=[WORKERS[args.worker]]
             runpy.run_module(WORKERS[args.worker],run_name='__main__');return 0
         if args.self_test:
+            from portable_migration_preview import run as inspect_chart
+            assert callable(inspect_chart)
             from Section_1_Global_Core.memory_storage.Storage import klines_store,features_store,adcn_store,engine_store
             from Section_11_UI_UX.server import auth,ui_server
             from Section_4_Features.execution.components import current_signature
