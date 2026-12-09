@@ -71,7 +71,7 @@ def config_sources(project):
     return values
 
 
-def prepare(project,state_file,password,databases,extra=(),*,clone=clone_file,manage_services=True,minimum_free=RESERVE):
+def prepare(project,state_file,password,databases,extra=(),*,clone=clone_file,manage_services=True,minimum_free=RESERVE,key_material=None,snapshot_root=None):
     project=Path(project).resolve();state_file=Path(state_file)
     if state_file.exists():raise ValueError('A raw snapshot session already exists; retain/resume it')
     if not databases:raise ValueError('No source databases selected; nothing was stopped')
@@ -80,8 +80,12 @@ def prepare(project,state_file,password,databases,extra=(),*,clone=clone_file,ma
         if Path(path).is_symlink() or not Path(path).is_file():raise ValueError('Missing or symlink source: '+str(path))
     if manage_services:probe(project)
     from . import usb
-    salt=os.urandom(16);key=usb.password_key(password,salt)
-    snapshot=project/'.migration-file-snapshots'/uuid.uuid4().hex
+    if key_material is None:
+        salt=os.urandom(16);key=usb.password_key(password,salt)
+    else:
+        salt,key=key_material
+        if len(salt)!=16 or len(key)!=32:raise ValueError('Invalid snapshot key material; nothing was stopped')
+    snapshot=(Path(snapshot_root) if snapshot_root is not None else project/'.migration-file-snapshots')/uuid.uuid4().hex
     snapshot.mkdir(parents=True,mode=0o700)
     available=services() if manage_services else []
     free_before=shutil.disk_usage(project).free

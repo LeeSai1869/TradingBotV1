@@ -12,7 +12,7 @@ from . import raw_snapshot,raw_transfer,usb_session,usb_sender
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['probe','snapshot','export','queue','ack','status','restore-services','unlock'])
+    parser.add_argument('command',choices=['probe','snapshot','export','queue','ack','status','restore-services','unlock','final-plan','final-plan-status'])
     parser.add_argument('--source',type=Path,default=Path.cwd())
     parser.add_argument('--state',type=Path,default=Path.home()/'.tradingbot/migrations/raw-sender.json')
     parser.add_argument('--usb',type=Path)
@@ -23,6 +23,10 @@ def main(argv=None):
     if args.command=='status':
         state=usb_session.load(args.state)
         print(json.dumps({'phase':state['phase'],'session':state['session'],'copied_bytes':sum(state['offsets'].values()),'total_bytes':sum(f['size'] for f in state['files']),'outstanding_batches':[p['batch'] for p in state['outstanding']],'current_batch':state['pending']['batch'] if state['pending'] else None,'snapshot_free_bytes':shutil.disk_usage(state['snapshot']).free,'activation_allowed':False},indent=2));return 0
+    if args.command=='final-plan-status':
+        value=usb_session.load(args.state.with_name('final-plan.json'))
+        report=value.get('plan')
+        print(json.dumps(report or {'status':'Snapshot captured; change scan not complete','source_services_resumed':value.get('restore_attempted',False)},indent=2));return 0
     if args.command=='unlock':
         from . import raw_recovery
         drive=usb_sender.validate_usb(args.usb or usb_sender.choose_usb(),args.source)
@@ -36,6 +40,12 @@ def main(argv=None):
     import fcntl
     with args.state.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if args.command=='final-plan':
+            if not args.pause_services:raise ValueError('The change plan requires --pause-services for a fresh clone; services resume before scanning')
+            from . import final_plan
+            def progress(info):print(f"Scanning {info['file']}: {info['scanned']/1e9:.2f} GB scanned; {info['changed']/1e9:.2f} GB changed",flush=True)
+            report=final_plan.plan(args.source,args.state,args.state.with_name('final-plan.json'),usb_sender.sources(args.source.resolve()),raw_snapshot.config_sources(args.source.resolve()),progress=progress)
+            print(json.dumps(report,indent=2));return 0
         if args.command=='restore-services':
             state=usb_session.load(args.state);raw_snapshot.resume_services(state['services']);print('Previously loaded services restored. Original data retained.');return 0
         if args.command=='snapshot':

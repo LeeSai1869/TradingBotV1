@@ -119,7 +119,7 @@ def prepare_migration(folder,headless=False):
     from tkinter import filedialog,simpledialog,messagebox
     from threading import Thread
     import queue
-    from Section_1_Global_Core.migration import usb_session,raw_transfer
+    from Section_1_Global_Core.migration import usb_session,raw_transfer,raw_verify
     events=queue.Queue();busy=[False]
     status=tk.StringVar(value='Waiting for a USB batch.')
     tk.Label(window,textvariable=status,wraplength=540).pack(padx=24,pady=10)
@@ -147,15 +147,56 @@ def prepare_migration(folder,headless=False):
         try:
             while True:
                 kind,value=events.get_nowait()
+                if kind=='verify_progress':
+                    status.set(f"{value['phase']}: {value['file']} · {value['done']/1e9:.2f}/{value['total']/1e9:.2f} GB")
+                    continue
                 if kind=='progress':status.set(f"Importing batch {value['batch']}, packet {value['packet']}. Original data is retained.")
                 else:
                     busy[0]=False;import_button.config(state='normal');close_button.config(state='normal')
-                    if kind=='done':
+                    if kind=='verified':
+                        status.set('Baseline bytes and SQLite checks passed. Final synchronisation and handover are still required.')
+                        messagebox.showinfo('Baseline verified','All reconstructed files match the authenticated source chunks and SQLite quick_check passed. Copy the verification report to USB. Workers remain OFF.',parent=window)
+                    elif kind=='verify_error':
+                        status.set('Baseline verification failed: '+value)
+                        messagebox.showerror('Baseline verification failed',value+'\nOriginal data is retained. Workers remain OFF.',parent=window)
+                    elif kind=='done':
                         status.set(f"Batch {value['batch']} archived and imported. Destination remains on hold. Safely eject USB and return it to the original Mac.")
                         messagebox.showinfo('USB batch received','Verified archive and staged import are complete. The receipt is on the USB. No workers have started.',parent=window)
                     else:status.set('Import paused: '+value);messagebox.showerror('USB import paused',value+'\nOriginal data and completed packet progress are retained.',parent=window)
         except queue.Empty:pass
         window.after(150,poll)
+    def raw_session():
+        found=sorted((folder/'raw-migrations').glob('*/catalog.json'))
+        if len(found)!=1:raise ValueError('Import every baseline batch from one raw session first')
+        return found[0].parent
+    def verify_baseline():
+        if busy[0]:return
+        try:home=raw_session()
+        except ValueError as error:return messagebox.showerror('Verify baseline',str(error),parent=window)
+        password=simpledialog.askstring('Verify imported baseline','Enter the raw password or TI recovery code:',show='*',parent=window)
+        if password is None:return
+        busy[0]=True;import_button.config(state='disabled');close_button.config(state='disabled');status.set('Verifying the complete baseline. This reads every reconstructed file; keep the app open.')
+        def run():
+            try:
+                result=raw_verify.verify(folder,home.name,password,progress=lambda value:events.put(('verify_progress',value)))
+                events.put(('verified',result['report']))
+            except Exception as error:events.put(('verify_error',str(error)))
+        Thread(target=run,name='baseline-verification',daemon=True).start()
+    def copy_report():
+        if busy[0]:return
+        try:
+            home=raw_session();source=home/'baseline-verified.json'
+            if not source.is_file():raise ValueError('Run Verify imported baseline first')
+            drive=filedialog.askdirectory(title='Select USB for the signed verification report',initialdir='/Volumes',parent=window)
+            if not drive:return
+            root=Path(drive).resolve()
+            if not os.path.ismount(root) or os.stat(root).st_dev==os.stat(folder).st_dev:raise ValueError('Select the external USB drive')
+            target=root/'TradingIndicator-Finalisation';target.mkdir(exist_ok=True)
+            usb_session.save(target/'baseline-verified.json',usb_session.load(source))
+            messagebox.showinfo('Verification report copied','Signed verification report copied. Safely eject and return this USB to the original Mac. Workers remain OFF.',parent=window)
+        except (OSError,ValueError) as error:messagebox.showerror('Copy verification report',str(error),parent=window)
+    tk.Button(window,text='Verify imported baseline (workers OFF)',command=verify_baseline).pack(pady=5)
+    tk.Button(window,text='Copy verification report to USB',command=copy_report).pack(pady=5)
     previews=[]
     def inspect():
         raw_sessions=sorted((folder/'raw-migrations').glob('*/catalog.json'))
@@ -168,13 +209,13 @@ def prepare_migration(folder,headless=False):
         previews.append(subprocess.Popen([*prefix,'--data-dir',str(folder),'--inspect-migration',sessions[0].parent.name,*(['--inspect-raw'] if raw_sessions else [])]))
     tk.Button(window,text='Inspect imported chart (workers OFF)',command=inspect).pack(pady=8)
     def close():
-        if busy[0]:return messagebox.showinfo('USB import','Wait for the import to finish.',parent=window)
+        if busy[0]:return messagebox.showinfo('USB import','Wait for the current operation to finish.',parent=window)
         for process in previews:
             if process.poll() is None:process.terminate()
         window.destroy()
     import_button=tk.Button(window,text='Import USB batch',command=receive);import_button.pack(pady=8)
     close_button=tk.Button(window,text='Close',command=close);close_button.pack(pady=12)
-    window.protocol('WM_DELETE_WINDOW',lambda:messagebox.showinfo('USB import','Wait for the current import to finish before closing.',parent=window) if busy[0] else close())
+    window.protocol('WM_DELETE_WINDOW',lambda:messagebox.showinfo('USB import','Wait for the current operation to finish before closing.',parent=window) if busy[0] else close())
     window.after(150,poll);window.mainloop()
 
 
@@ -309,7 +350,7 @@ def main(argv=None):
                 with closing(sqlite3.connect(destination)) as db:
                     assert db.execute('SELECT v FROM sample').fetchone()[0]==bytes.fromhex('ffee')
                     assert db.execute('SELECT g FROM generated').fetchone()[0]==8
-            from Section_1_Global_Core.migration import raw_snapshot,raw_transfer,raw_recovery
+            from Section_1_Global_Core.migration import raw_snapshot,raw_transfer,raw_recovery,raw_verify
             with tempfile.TemporaryDirectory(prefix='raw-verification-',dir=folder) as raw_temp:
                 home=Path(raw_temp);source=home/'fixture.db';drive=home/'usb';drive.mkdir();receiver=home/'receiver';receiver.mkdir();(receiver/'migration-pending.json').write_text('{}')
                 with closing(sqlite3.connect(source)) as connection:connection.executescript('CREATE TABLE sample(id INTEGER PRIMARY KEY,v TEXT); INSERT INTO sample VALUES(1,"unchanged database bytes");')
@@ -324,6 +365,8 @@ def main(argv=None):
                 assert imported['status']=='RAW_STAGED_ONLY' and imported['activation_allowed'] is False
                 assert (receiver/'raw-migrations'/identity/'stage/storage/klines.db').read_bytes()==source.read_bytes()
                 assert (receiver/'migration-pending.json').exists()
+                verified=raw_verify.verify(receiver,identity,recovery_code)
+                assert verified['report']['complete'] and verified['report']['integrity_ok'] and verified['report']['activation_allowed'] is False
             if getattr(sys,'frozen',False):
                 import ssl
                 assert ssl.create_default_context().get_ca_certs(), 'Bundled TLS trust roots missing'

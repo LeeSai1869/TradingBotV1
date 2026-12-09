@@ -26,7 +26,7 @@ def distribution(version,component='TradingIndicator-component.pkg'):
     ET.SubElement(root,'pkg-ref',{'id':IDENTIFIER,'version':version,'onConclusion':'none'}).text=component
     return ET.tostring(root,encoding='unicode',xml_declaration=True)
 
-def build(app,output,version='0.5.1',identity=None):
+def build(app,output,version='0.5.2',identity=None):
     app=Path(app).resolve();output=Path(output).resolve()
     if platform.system()!='Darwin' or platform.machine()!='x86_64':raise RuntimeError('Build on an Intel macOS host; cross-platform builds are not equivalent.')
     executable=app/'Contents/MacOS/TradingIndicator'
@@ -62,5 +62,5 @@ def build(app,output,version='0.5.1',identity=None):
     return metadata
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--app',type=Path,default=Path('dist/TradingIndicator.app'));parser.add_argument('--output',type=Path,default=Path('dist/TradingIndicator-Intel-macOS.pkg'));parser.add_argument('--version',default='0.5.1');parser.add_argument('--installer-identity')
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--app',type=Path,default=Path('dist/TradingIndicator.app'));parser.add_argument('--output',type=Path,default=Path('dist/TradingIndicator-Intel-macOS.pkg'));parser.add_argument('--version',default='0.5.2');parser.add_argument('--installer-identity')
     args=parser.parse_args();print(json.dumps(build(args.app,args.output,args.version,args.installer_identity),indent=2))

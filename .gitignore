@@ -95,3 +95,6 @@ Section_12_Research/reports/BTC_1h_sequences/analysis_v1.html
 
 # Archived machine-local artifacts and organizer reports
 /Section_13_Development/local_archive/
+
+# Private copy-on-write migration snapshots; never publish account files
+/.migration-file-snapshots/

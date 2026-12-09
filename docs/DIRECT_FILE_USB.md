@@ -114,3 +114,44 @@ The recovered key must still authenticate the original manifest and each encrypt
 chunk. Wrong codes, changed session identities and damaged recovery files fail
 before import. The receipts remain signed with the original session key, so the
 source's existing raw acknowledgement command continues to work.
+
+## Finalisation preflight (0.5.2)
+
+This build adds baseline verification and change-size planning. It does not yet
+apply binary deltas, authorize a producer handover, activate the Intel workers or
+remove the source. Do not remove migration-pending.json manually.
+
+On the Intel Mac, finish importing the signed baseline-complete batch first.
+Verify imported baseline authenticates every archived manifest with the existing
+password/recovery code, checks contiguous source chunk/file coverage, rereads the
+reconstructed bytes against the authenticated source SHA-256 values, and runs
+read-only SQLite quick_check on each completed database. JSON configuration files
+are checked without reporting credentials. It produces a signed baseline report
+with file hashes, sizes and integrity status. This is a full data read and may
+take time; the GUI stays responsive and workers remain off. It does not rescan
+the retained encrypted archive or certify strategy profitability/logic.
+Copy verification report to USB writes only that signed report under
+TradingIndicator-Finalisation/baseline-verified.json for source-side review.
+No password, recovery code or plaintext session key is in the report.
+
+On the original Mac, `raw final-plan --source PROJECT --pause-services` captures a
+fresh APFS clone using the same controlled short service pause/restoration as the
+baseline snapshot. Services resume before scanning. The new clone lives in the
+private migrations directory outside the source repository. It then compares
+64 KiB file blocks against the original immutable baseline, recording changed
+byte ranges and full before/after file hashes. It does not serialize rows,
+recalculate features, overwrite live databases, or leave the source paused during
+the scan. It scans both file versions, which can involve close to 1 TB of local
+reads for this dataset. Progress reports scanned and changed GB. A completed plan
+is reused rather than recaptured silently; its capture timestamp is reported.
+An interrupted scan can be rerun using the same frozen planning clone; previous
+partial plan files are retained. `raw final-plan-status` reports its status.
+The original baseline snapshot, live data, previous batches and Intel archives
+are preserved. Source free-space checks remain in force.
+
+This estimate is preliminary because the original runner keeps operating.
+A later coordinated final freeze, changed-byte transfer, final source/receiver
+hash and compatibility checks, machine-specific notification/network setup and
+one-producer activation are still required. The report explicitly keeps
+activation_allowed false and final_freeze_required true. Do not infer activation
+permission merely from full baseline byte counts or a successful plan.
