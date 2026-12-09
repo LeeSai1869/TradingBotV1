@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "platform": "macOS",
   "architecture": "x86_64",
   "minimum_macos": "13.0",
   "installer": "TradingIndicator-Intel-macOS.pkg",
-  "sha256": "453d076064df7c3c44a49e0d273bb23a015540ed1de7546ed53d0a0ad627921e",
+  "sha256": "01f96b534551910eb05839f4797e78ebb105b777e422d7ebe9fae5af1caad665",
   "installer_signed": false,
   "notarized": false,
   "data_included": false,
@@ -16,14 +16,8 @@
     "architecture": "x86_64",
     "platform": "Darwin",
     "build_python": "3.14.4",
-    "source_revision": "8e576e937e28da83008f5f403c9f88065a24ddb7"
+    "source_revision": "42adbc6adab6a78f6e4043c020728ec1a6c80d8f"
   },
   "usb_staging_enabled": true,
-  "sender_sha256": "a96372897f511bbe11a7b2eeb708598f17d2d306f34830169bedf0b49b0d65e3",
-  "sender_source_revision": "1fb07c4fef7fff9ef846e27d790e226a00a0099d",
-  "sender_validation": {
-    "status": "PASS",
-    "raw_migration_tests": 11,
-    "scope": "source acknowledgement and raw migration regression tests"
-  }
+  "sender_sha256": "97e5e937644619a6cb7512431c013d34a5622de3bbec24f7f8a9cfaa2673305b"
 }

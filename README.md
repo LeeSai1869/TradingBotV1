@@ -1,6 +1,6 @@
 # Trading Indicator — Intel Mac test installer
 
-Source: 8e576e937e28da83008f5f403c9f88065a24ddb7
+Source: 42adbc6adab6a78f6e4043c020728ec1a6c80d8f
 
 Open TradingIndicator-Intel-macOS.pkg on the receiving Intel Mac (macOS 13 or newer).
 Choose Prepare for migration on first launch. No developer tools are needed.
