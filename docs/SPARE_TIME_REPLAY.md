@@ -25,3 +25,20 @@ boundaries, alongside existing pipeline ordering and feature runtime tests.
 Real throughput and UI responsiveness still need observation on the Intel Mac.
 Pulling the source checkout alone does not update the installed application;
 install the matching native Intel package.
+
+## Git-based installed-app update
+
+After pulling `feat/usb-migration`, run
+`bash Section_14_Operations/updates/update-intel.command` on Intel macOS.
+The updater fetches the installer distribution into a separate cache, requires
+the version and native build source pinned in `updates/intel-release.txt`, and
+checks the smoke result, architecture, absence of data payload and SHA-256.
+Unpublished or invalid releases leave the current service running. `--check`
+performs only download/verification without stopping workers or installing.
+
+Installation requests the Mac administrator password through `sudo`, unloads the
+existing supervisor, waits for its workers to stop, installs the verified package,
+then registers login startup and opens the app. A worker that does not stop blocks
+replacement. The updater never removes profile databases, research or checkpoints.
+Download and release-gate tests use fake macOS commands; actual installation and
+post-update responsiveness must still be checked on the Intel machine.
