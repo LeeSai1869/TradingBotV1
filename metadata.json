@@ -1,7 +1,8 @@
 {
   "format": 1,
-  "source_revision": "42adbc6adab6a78f6e4043c020728ec1a6c80d8f",
-  "sender_sha256": "1bef8ba9b8b493f8da2648c0648da83d35f698347228eac5b9cd2c13c60b9eb6",
-  "contains_installer": false,
-  "contains_private_data": false
+  "version": "0.6.0",
+  "source_revision": "9bba0012986b1ec25a3e56f77e41e50ed631455a",
+  "sender_sha256": "05c30df339f7d9e35778bff219fd1b125a4256d6b88d46f8632bbee91afc73ff",
+  "minimum_intel_receiver": "0.6.0",
+  "data_included": false
 }
