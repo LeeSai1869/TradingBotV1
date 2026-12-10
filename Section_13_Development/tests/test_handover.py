@@ -193,6 +193,33 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual([v['label'] for v in values],['com.tradingindicator.liverunner','com.scalp.liverunner'])
         self.assertFalse(values[0]['was_disabled']);self.assertTrue(values[1]['was_disabled'])
 
+    def test_cleanup_removes_only_verified_transport_packets_and_retains_all_databases(self):
+        from Section_1_Global_Core.migration import storage_cleanup
+        self.export();handover.receive(self.profile,self.drive,self.password,clone=shutil.copy2)
+        handover.authorize(self.final,self.drive,check_services=False)
+        handover.activate(self.profile,self.drive,self.password,compatibility=lambda _:None)
+        active=self.profile/'storage/klines.db';before=active.read_bytes()
+        baseline=self.profile/'raw-migrations'/self.baseline/'parts/storage/klines.db'
+        before_baseline=baseline.read_bytes()
+        with self.assertRaises(ValueError):storage_cleanup.clean(self.profile,'wrong long password')
+        plan=storage_cleanup.plan(self.profile,self.password);self.assertGreater(plan['bytes'],0)
+        result=storage_cleanup.clean(self.profile,self.password)
+        self.assertEqual(result['bytes_removed'],plan['bytes']);self.assertEqual(active.read_bytes(),before)
+        self.assertEqual(baseline.read_bytes(),before_baseline);self.assertEqual(self.db.read_bytes(),before)
+        self.assertTrue((baseline.parents[2]/'archive/batch-00001/manifest.json').exists())
+        self.assertEqual(storage_cleanup.clean(self.profile,self.password)['files_removed'],0)
+
+    def test_cleanup_refuses_symlink_packets_and_inactive_profile(self):
+        from Section_1_Global_Core.migration import storage_cleanup
+        with self.assertRaisesRegex(ValueError,'activation'):storage_cleanup.plan(self.profile,self.password)
+        self.export();handover.receive(self.profile,self.drive,self.password,clone=shutil.copy2)
+        handover.authorize(self.final,self.drive,check_services=False)
+        handover.activate(self.profile,self.drive,self.password,compatibility=lambda _:None)
+        home=self.profile/'raw-migrations'/self.baseline
+        packet=next((home/'archive').glob('batch-*/*.tiu'));packet.unlink();packet.symlink_to(self.profile/'storage/klines.db')
+        with self.assertRaisesRegex(ValueError,'symlink'):storage_cleanup.plan(self.profile,self.password)
+        self.assertTrue((self.profile/'storage/klines.db').is_file())
+
 
 class SupervisorTests(unittest.TestCase):
     def test_login_uses_exact_profile_and_one_supervisor(self):

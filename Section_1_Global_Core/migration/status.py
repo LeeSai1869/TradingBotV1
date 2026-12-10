@@ -7,12 +7,19 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 
+def audit_paths_match(profile):
+    from ..memory_storage.Audit import audit_config as cfg
+    profile=Path(profile).resolve()
+    return (cfg.KLINES_DB==profile/'storage/klines.db' and cfg.METADATA_DB==profile/'storage/metadata.db'
+            and cfg.LOG_DIR==profile/'logs/audit' and cfg.KNOWN_GAPS==profile/'config/known_gaps.json')
+
+
 def collect(profile):
     from .. import data_policy
     profile = Path(profile).resolve()
     value = {'profile': str(profile), 'migration_hold': (profile / 'migration-pending.json').exists(),
              'handover_complete': (profile / 'handover-complete.json').exists(), 'chart_http_ready': False,
-             'supervisor': None, 'pairs': [], 'targeted_repairs': [], 'errors': []}
+             'supervisor': None, 'pairs': [], 'targeted_repairs': [], 'errors': [],'audit_paths_in_profile':audit_paths_match(profile)}
     path = profile / 'state/supervisor.json'
     if path.is_file(): value['supervisor'] = json.loads(path.read_text())
     try:

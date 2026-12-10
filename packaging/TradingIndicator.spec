@@ -4,6 +4,8 @@ from PyInstaller.utils.hooks import collect_submodules
 root=Path(SPECPATH).parent
 packages=['Section_1_Global_Core','Section_4_Features','Section_5_Market_Regime','Section_8_Decision_Engine','Section_9_Confidence_Engine','Section_10_Opportunity_Engine','Section_11_UI_UX','Section_12_Research','Section_15_Execution_Bot','Section_2_Inputs']
 hidden=[];datas=[];binaries=[]
+if sys.platform=='darwin':
+    hidden+=['objc','AppKit','Foundation','WebKit']
 # Some relocatable Linux Python distributions keep Tcl libraries outside the
 # loader's default search path; make these explicit instead of relying on host paths.
 if sys.platform.startswith('linux'):
@@ -25,7 +27,7 @@ datas=[item for item in datas if item[0]!=str(root/'Section_11_UI_UX/web_root/in
 datas.append((str(html),'Section_11_UI_UX/web_root'))
 # Carry third-party distribution licenses alongside the runtime.
 from importlib.metadata import distribution,PackageNotFoundError
-for name in ('requests','websocket-client','certifi','urllib3','idna','charset-normalizer','cryptography','cffi','PyInstaller','numpy','pandas','jsonschema'):
+for name in ('requests','websocket-client','certifi','urllib3','idna','charset-normalizer','cryptography','cffi','PyInstaller','numpy','pandas','jsonschema','pyobjc-core','pyobjc-framework-Cocoa','pyobjc-framework-WebKit'):
     try:
         dist=distribution(name)
         for file in dist.files or []:
@@ -38,4 +40,4 @@ pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='TradingIndicator',console=True)
 coll=COLLECT(exe,a.binaries,a.datas,name='TradingIndicator')
 if sys.platform=='darwin':
-    app=BUNDLE(coll,name='TradingIndicator.app',bundle_identifier='com.tradingindicator.desktop',info_plist={'CFBundleDisplayName':'Trading Indicator','CFBundleShortVersionString':'0.6.0','CFBundleVersion':'0.6.0','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True})
+    app=BUNDLE(coll,name='TradingIndicator.app',bundle_identifier='com.tradingindicator.desktop',info_plist={'CFBundleDisplayName':'Trading Indicator','CFBundleShortVersionString':'0.6.1','CFBundleVersion':'0.6.1','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSAppTransportSecurity':{'NSAllowsLocalNetworking':True}})

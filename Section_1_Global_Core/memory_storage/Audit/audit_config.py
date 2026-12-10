@@ -1,6 +1,7 @@
 """Audit configuration — all thresholds and paths."""
 
 from pathlib import Path
+from Section_1_Global_Core.paths import data_path
 
 _HERE = Path(__file__).resolve().parent
 _STORAGE = _HERE.parent / "Storage"
@@ -9,9 +10,10 @@ _STORAGE = _HERE.parent / "Storage"
 # Paths
 # ------------------------------------------------------------------
 
-KLINES_DB = _STORAGE / "klines.db"
-METADATA_DB = _STORAGE / "metadata.db"
-LOG_DIR = _HERE / "audit_log"
+KLINES_DB = data_path('storage/klines.db', _STORAGE / "klines.db")
+METADATA_DB = data_path('storage/metadata.db', _STORAGE / "metadata.db")
+LOG_DIR = data_path('logs/audit', _HERE / "audit_log")
+KNOWN_GAPS = data_path('config/known_gaps.json', _HERE / 'known_gaps.json')
 
 # ------------------------------------------------------------------
 # A1 schema

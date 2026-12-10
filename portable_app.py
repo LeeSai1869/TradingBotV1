@@ -21,7 +21,7 @@ WORKERS={'backend':'Section_11_UI_UX.server.ui_server','runner':'Section_1_Globa
 def initialize(folder):
     folder=Path(folder).expanduser().resolve()
     for name in ('config','accounts','storage/liquidity','state','locks','logs'):(folder/name).mkdir(parents=True,exist_ok=True,mode=0o700 if name=='accounts' else 0o755)
-    seeds={'config/symbols.json':'Section_1_Global_Core/Symbols/symbols.json','config/ui_config.json':'Section_11_UI_UX/config/ui_config.json','config/runtime_policy.json':'Section_1_Global_Core/runtime_policy.json'}
+    seeds={'config/symbols.json':'Section_1_Global_Core/Symbols/symbols.json','config/ui_config.json':'Section_11_UI_UX/config/ui_config.json','config/runtime_policy.json':'Section_1_Global_Core/runtime_policy.json','config/known_gaps.json':'Section_1_Global_Core/memory_storage/Audit/known_gaps.json'}
     for destination,source in seeds.items():
         target=folder/destination
         if not target.exists():
@@ -314,9 +314,16 @@ def main(argv=None):
     parser.add_argument('--prepare-migration',action='store_true',help='Hold destination inactive; does not transfer data or start workers')
     parser.add_argument('--enable-login',action='store_true',help='Enable verified Intel profile background startup at login')
     parser.add_argument('--status',action='store_true',help='Print read-only worker and active-symbol checkpoint diagnostics')
+    parser.add_argument('--chart-window',action='store_true',help=argparse.SUPPRESS)
+    parser.add_argument('--storage-status',action='store_true',help='Inventory active data, retained archives and backup disk usage')
+    parser.add_argument('--clean-transfer-archives',action='store_true',help='Remove only authenticated redundant transport packets; retain active and baseline databases')
     args=parser.parse_args(argv)
     if (args.accounts_from or args.include_raw_archive) and not args.import_legacy:parser.error('Account/raw import requires --import-legacy')
     folder=(args.data_dir or Path(os.environ.get('TRADINGBOT_DATA_DIR',Path.home()/'TradingIndicatorData'))).expanduser().resolve()
+    if args.chart_window:
+        if args.worker or args.self_test or args.prepare_migration:raise ValueError('Chart window is a separate mode')
+        from portable_window import open_chart
+        open_chart();return 0
     if args.inspect_migration:
         if args.worker or args.self_test or args.import_legacy:raise ValueError('Inspection is a separate launcher mode')
         from portable_migration_preview import run
@@ -328,6 +335,14 @@ def main(argv=None):
         os.environ.setdefault('SSL_CERT_FILE',certifi.where())
     folder.mkdir(parents=True,exist_ok=True);(folder/'locks').mkdir(exist_ok=True)
     from Section_1_Global_Core import data_policy
+    if args.storage_status or args.clean_transfer_archives:
+        from Section_1_Global_Core.migration import storage_cleanup
+        if args.clean_transfer_archives:
+            import getpass
+            with data_policy._file_lock(folder/'locks/storage-cleanup.lock',data_policy.fcntl.LOCK_EX,0):
+                result=storage_cleanup.clean(folder,getpass.getpass('Original transfer password or TI recovery code: '))
+        else:result=storage_cleanup.inventory(folder)
+        print(json.dumps(result,indent=2));return 0
     if args.status:
         if args.worker:raise ValueError('Status does not start a worker')
         from Section_1_Global_Core.migration import status
@@ -342,6 +357,11 @@ def main(argv=None):
         print('Automatic startup enabled. Background supervisor started.',flush=True);return 0
     if not args.worker and not args.no_browser and not args.self_test and not args.prepare_migration:
         from portable_service import running
+        if getattr(sys,'frozen',False) and sys.platform=='darwin' and not (folder/'migration-pending.json').exists() and ((folder/'handover-complete.json').is_file() or (folder/'accounts/users.json').is_file() and (folder/'profile.json').is_file() and json.loads((folder/'profile.json').read_text()).get('new_installation_ready')):
+            from portable_service import install_login
+            if not running(folder):install_login(sys.executable,folder,start=True)
+            from portable_window import open_chart
+            open_chart();return 0
         if running(folder):
             webbrowser.open('http://127.0.0.1:8000/');return 0
     lock_name=args.worker or 'application'
@@ -369,7 +389,11 @@ def main(argv=None):
             from Section_11_UI_UX.server import public_access
             print('HTTPS access configured:',public_access.save_origin(args.public_origin));return 0
         if args.worker:
-            if args.worker=='runner':check_compatibility(folder)
+            if args.worker=='runner':
+                check_compatibility(folder)
+                if sys.platform=='darwin':
+                    from Section_1_Global_Core.migration import feature_backup
+                    feature_backup.prepare(folder)
             import runpy
             sys.argv=[WORKERS[args.worker]]
             runpy.run_module(WORKERS[args.worker],run_name='__main__');return 0
@@ -449,9 +473,30 @@ def main(argv=None):
                 assert (receiver/'storage/klines.db').read_bytes()==source.read_bytes()
                 from portable_service import login_document
                 assert login_document(sys.executable,receiver)['KeepAlive']
+                from Section_1_Global_Core.migration import feature_backup
+                fixture=home/'legacy-backup-fixture';(fixture/'storage').mkdir(parents=True)
+                legacy=fixture/'storage/features.db'
+                with closing(sqlite3.connect(legacy)) as connection:
+                    connection.executescript('CREATE TABLE features(formula_version INTEGER); INSERT INTO features VALUES(2);')
+                import contextlib,io
+                with contextlib.redirect_stdout(io.StringIO()):
+                    feature_backup.prepare(fixture,clone=clone)
+                assert (fixture/'storage/features.pre-pine-v3.db').read_bytes()==legacy.read_bytes()
+                assert feature_backup.prepare(fixture,clone=clone)['status']=='CLONE_ALREADY_RETAINED'
+                from Section_4_Features import processor as legacy_processor
+                previous_path=features_store.DB_PATH
+                try:
+                    features_store.DB_PATH=legacy
+                    legacy_processor._backup_legacy() # Must reuse the clone, never enter SQLite's full backup.
+                finally:features_store.DB_PATH=previous_path
+                from Section_1_Global_Core.migration import status as profile_status
+                assert profile_status.audit_paths_match(folder)
             if getattr(sys,'frozen',False):
                 import ssl
                 assert ssl.create_default_context().get_ca_certs(), 'Bundled TLS trust roots missing'
+                if sys.platform=='darwin':
+                    from portable_window import smoke
+                    smoke()
             engine=Engine('BTCUSDT','5m')
             engine.step(dict(symbol='BTCUSDT',interval='5m',open_time=0,close_time=299999,open=100.,high=102.,low=99.,close=101.,volume=10.))
             assert checkpoint.restore('BTCUSDT','5m',checkpoint.dump(engine,(0,0)),(0,0)).context.last_time==0
@@ -472,6 +517,12 @@ def main(argv=None):
         if not auth.USERS_FILE.exists():
             if args.no_browser:raise ValueError('Create accounts first with --setup')
             setup_account(folder)
+        if getattr(sys,'frozen',False) and sys.platform=='darwin' and not args.no_browser:
+            profile_doc=json.loads((folder/'profile.json').read_text());profile_doc['new_installation_ready']=True
+            (folder/'profile.json').write_text(json.dumps(profile_doc,indent=2))
+            start_login_after_handover(folder)
+            subprocess.Popen([sys.executable,'--data-dir',str(folder),'--chart-window'])
+            return 0
         with socket.socket() as port:port.bind(('127.0.0.1',8000))
         from portable_service import Supervisor
         supervisor=Supervisor(folder,{name:worker_command(name,folder) for name in WORKERS});stopping=[False]

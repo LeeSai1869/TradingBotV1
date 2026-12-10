@@ -96,6 +96,48 @@ Login setup errors are in `logs/login-setup.log`; recovery command:
 /Applications/TradingIndicator.app/Contents/MacOS/TradingIndicator --enable-login --no-browser
 ```
 
+## Intel startup and storage update (0.6.1)
+
+Audit databases resolve to the profile's `storage` folder, audit logs to
+`logs/audit`, and known-gap configuration to `config/known_gaps.json`.
+The app bundle is never the writable audit location. Before starting the macOS
+runner, an independent APFS clone prepares the existing legacy replay backup.
+Any unrecognized previous backup, including an interrupted full SQLite copy,
+is renamed and retained, not deleted. A small fingerprint record lets subsequent
+starts reuse the clone without another full copy or full table scan.
+
+Normal macOS app opening now uses a screen-sized native WebKit chart window
+without a browser URL bar or filesystem path in its title. Its background
+supervisor still owns workers; closing this chart window leaves them running.
+The toolbar uses one primary chart strip and one tools strip, with horizontal
+scrolling at narrow widths and a single row when there is enough space.
+
+To inspect storage without changing any database:
+
+```sh
+/Applications/TradingIndicator.app/Contents/MacOS/TradingIndicator --storage-status
+```
+
+The inventory distinguishes encrypted archives, retained baseline, live data,
+and legacy backups. It deduplicates hard links and warns that APFS clones share
+blocks, so summed file sizes are not physical disk usage.
+
+After activation, the following narrowly scoped cleanup requires the original
+transfer password or recovery code. It authenticates the activation, manifests,
+receipts and baseline health report, requires the retained baseline files to be
+unchanged, and deletes only the redundant encrypted `.tiu` archive packets.
+It retains active databases, reconstructed baseline files, manifests, receipts,
+recovery envelopes, old backups, configuration and all original-laptop files.
+
+```sh
+/Applications/TradingIndicator.app/Contents/MacOS/TradingIndicator --clean-transfer-archives
+```
+
+Cleanup is resumable if interrupted. It does not erase an entire directory or
+follow symlinks, and it refuses altered or multiply linked transport files.
+Any later removal of retained baseline or old backups needs a separate review
+of active operation and the storage inventory; it is never part of this command.
+
 Before original cleanup, verify live prices, feature checkpoint progression,
 account/drawing visibility, normal relaunch, logout/login, and sleep/wake on the
 real Intel machine. Browser-local settings and machine-bound notification

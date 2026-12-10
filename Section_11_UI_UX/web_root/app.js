@@ -8,6 +8,7 @@ import * as latestControl from "../controls/latest/index.js";
 import * as storedPoll from "./stored_poll.js";
 import {zoneReadiness} from '../overlays/zones/readiness.js';
 import {HTF,intervalMs} from "../overlays/zones/fvg.js";
+import {layoutToolbar} from './toolbar.js';
 
 const PREFETCH_BARS = 500;
 const status = () => document.getElementById("status");
@@ -31,6 +32,7 @@ async function loadAll() {
 
 (async () => {
     await requireSignIn();
+    layoutToolbar();
     const chart = Canvas.init(document.getElementById("chart"));
     await Composer.mountAll(chart);
     DataCache.liveEnabled = Composer.config.live_candle !== false;

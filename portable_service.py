@@ -24,7 +24,8 @@ def login_document(executable, profile):
 def install_login(executable, profile, *, start=True):
     if sys.platform != 'darwin': raise ValueError('Login installation currently requires macOS')
     profile = Path(profile).resolve()
-    if (profile / 'migration-pending.json').exists() or not (profile / 'handover-complete.json').is_file():
+    fresh=(profile/'profile.json').is_file() and (profile/'accounts/users.json').is_file() and json.loads((profile/'profile.json').read_text()).get('new_installation_ready') is True
+    if (profile / 'migration-pending.json').exists() or not ((profile / 'handover-complete.json').is_file() or fresh):
         raise ValueError('Complete the verified Intel handover before enabling automatic startup')
     target = Path.home() / 'Library/LaunchAgents' / (LABEL + '.plist')
     doc = login_document(executable, profile)

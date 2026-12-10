@@ -26,7 +26,7 @@ INTERVAL_MS = {
 
 _BINANCE_KLINES_URL = "https://api.binance.com/api/v3/klines"
 
-_KNOWN_GAPS_PATH = cfg.LOG_DIR.parent / "known_gaps.json"
+_KNOWN_GAPS_PATH = cfg.KNOWN_GAPS
 _KNOWN_GAPS_CACHE = None
 
 
