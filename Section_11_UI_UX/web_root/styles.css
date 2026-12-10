@@ -376,15 +376,17 @@ button:hover { background: #333; }
 #drawing-overlay g[data-layer="background"] > :not(.drawing-handle) {visibility:hidden;pointer-events:none;}
 #drawing-overlay[data-active="true"] * {pointer-events:none !important;}
 
-/* One chart strip plus one tools strip; never wrap into a third toolbar row. */
-#toolbar {display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:4px;height:auto;min-height:0;max-width:100%;padding:6px 10px;overflow:visible;}
-#toolbar .toolbar-row {display:flex;align-items:center;flex:0 0 auto;gap:6px;min-width:0;width:100%;height:36px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;}
+/* Compact controls shrink together to fit a single line at every window size. */
+#toolbar {display:flex;flex-direction:row;align-items:center;flex-wrap:nowrap;gap:0;height:auto;min-height:36px;max-width:100%;padding:4px 8px;overflow:visible;}
+#toolbar .toolbar-strip {display:flex;align-items:center;flex-wrap:nowrap;flex:0 0 auto;gap:4px;width:max-content;}
+#toolbar .toolbar-row {display:contents;}
 #toolbar .toolbar-row > * {flex-shrink:0;white-space:nowrap;}
+#toolbar label {font-size:11px;margin-left:2px;}
+#toolbar button,#toolbar select {height:28px;padding:0 6px;font-size:12px;}
+#toolbar #settings-button {width:28px;padding:4px;}
+#toolbar #tf-buttons button {height:28px;padding:0 6px;font-size:12px;}
 #toolbar #tf-buttons {flex:0 0 auto;flex-wrap:nowrap;max-width:none;margin-left:2px;}
 #toolbar #btc-strategy-controls {flex-wrap:nowrap!important;max-width:none;}
 #toolbar #settings-button {position:static;}
 #toolbar #toolbar-secondary:empty {display:none;}
 #status {flex:0 0 auto;max-height:38px;overflow:auto;}
-@media(min-width:1800px) {
-    #toolbar {display:grid;grid-template-columns:max-content minmax(0,1fr);}
-}

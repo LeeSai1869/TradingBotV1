@@ -1,4 +1,4 @@
-"""Chart toolbar stays within two rows at laptop/mobile widths; menus still work."""
+"""All toolbar controls shrink to one visible row without overflow or chart zoom."""
 from pathlib import Path
 import sys
 from playwright.async_api import async_playwright
@@ -18,20 +18,24 @@ async def exercise(base,library):
             bounds=await page.evaluate('''()=>{
                 const toolbar=document.getElementById('toolbar'),rect=toolbar.getBoundingClientRect();
                 return {height:rect.height,viewport:innerWidth,page:document.documentElement.scrollWidth,
+                    right:document.querySelector('.toolbar-strip').getBoundingClientRect().right,
+                    available:rect.right-parseFloat(getComputedStyle(toolbar).paddingRight),
+                    scale:Number(document.querySelector('.toolbar-strip').style.zoom||1),
                     primary:[...document.querySelector('#toolbar-primary').children].map(n=>n.getBoundingClientRect()).filter(r=>r.width&&r.height).map(r=>Math.round(r.top+r.height/2)),
                     secondary:[...document.querySelector('#toolbar-secondary').children].map(n=>n.getBoundingClientRect()).filter(r=>r.width&&r.height).map(r=>Math.round(r.top+r.height/2))};
             }''')
-            assert bounds['height']<=90,(width,bounds)
+            assert bounds['height']<=42,(width,bounds)
             assert bounds['page']<=bounds['viewport'],(width,bounds)
-            assert len(set(bounds['primary']))<=2,(width,bounds)
-            assert len(set(bounds['secondary']))<=2,(width,bounds)
+            assert max(bounds['primary']+bounds['secondary'])-min(bounds['primary']+bounds['secondary'])<=2,(width,bounds)
+            assert bounds['right']<=bounds['available']+1,(width,bounds)
+            if width<=1280:assert bounds['scale']<1,(width,bounds)
         await page.set_viewport_size({'width':1280,'height':800});await settle(page)
         await page.get_by_role('button',name='Open settings',exact=True).click()
         assert await page.get_by_role('dialog').is_visible()
         await page.get_by_role('button',name='Cancel',exact=True).click()
         assert not errors,errors
         await browser.close()
-        print('PASS: toolbar within two rows, no page overflow, settings remain usable')
+        print('PASS: one fitted toolbar row, all controls visible, settings remain usable')
 
 
 if __name__=='__main__':run(Path(sys.argv[1]).resolve(),exercise)

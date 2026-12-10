@@ -109,8 +109,9 @@ starts reuse the clone without another full copy or full table scan.
 Normal macOS app opening now uses a screen-sized native WebKit chart window
 without a browser URL bar or filesystem path in its title. Its background
 supervisor still owns workers; closing this chart window leaves them running.
-The toolbar uses one primary chart strip and one tools strip, with horizontal
-scrolling at narrow widths and a single row when there is enough space.
+Version 0.6.2 keeps every toolbar control on one line. Compact buttons, labels,
+and gaps shrink responsively to fit the window. Chart text, menus and settings
+dialogs retain their normal size.
 
 To inspect storage without changing any database:
 
