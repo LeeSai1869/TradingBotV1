@@ -1,8 +1,8 @@
 {
   "format": 1,
   "version": "0.6.0",
-  "source_revision": "9bba0012986b1ec25a3e56f77e41e50ed631455a",
-  "sender_sha256": "05c30df339f7d9e35778bff219fd1b125a4256d6b88d46f8632bbee91afc73ff",
+  "source_revision": "37938a18499a633f66cf440829c98ae0f4569188",
+  "sender_sha256": "e964dd032c83ab02da033c01ae79b1bc1f0a74a02550aff17ce9318daba978f8",
   "minimum_intel_receiver": "0.6.0",
   "data_included": false
 }

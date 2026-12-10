@@ -1,5 +1,5 @@
 # Trading Indicator finalisation tools 0.6.0
 
-Small source-Mac helper only. Source: 9bba0012986b1ec25a3e56f77e41e50ed631455a
+Sender source: 37938a18499a633f66cf440829c98ae0f4569188
 
-Final binary change export, signed receiver receipts, and one-producer activation authorization. Requires Intel installer 0.6.0 for final import and activation. No original data is deleted. See INTEL_HANDOVER.md for the sequence.
+Small original-Mac helper with final binary changes and one-producer activation authorization. Includes original legacy login-agent protection. Intel receiver 0.6.0 is required; its native build is verified separately. No original data is deleted. See INTEL_HANDOVER.md.
