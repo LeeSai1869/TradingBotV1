@@ -55,7 +55,7 @@ def baseline_report(path, state):
 
 def assert_stopped(state):
     """Fail closed if any known original service or database user has returned."""
-    for item in state['services']:
+    for item in state.get('disabled',state['services']):
         if subprocess.run(['launchctl', 'print', item['domain']], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
             raise ValueError('Original service is running: ' + item['label'])
     paths = state['source_databases']
@@ -71,6 +71,15 @@ def assert_stopped(state):
 def set_disabled(items, disabled):
     for item in items:
         subprocess.run(['launchctl', 'disable' if disabled else 'enable', item['domain']], check=True, capture_output=True, text=True)
+
+
+def restore_original(state):
+    loaded={item['label'] for item in state['services']}
+    for item in state.get('disabled',[]):
+        set_disabled([item],False if item['label'] in loaded else item.get('was_disabled',False))
+    raw_snapshot.resume_services(state['services'])
+    for item in state.get('disabled',[]):
+        if item['label'] in loaded and item.get('was_disabled',False):set_disabled([item],True)
 
 
 def freeze(project, baseline_file, final_file, drive, databases, extra=(), *,
@@ -96,6 +105,9 @@ def freeze(project, baseline_file, final_file, drive, databases, extra=(), *,
     if len(baseline.get('done', {})) != len(baseline['files']):
         raise ValueError('Finish the baseline export first')
     items = raw_snapshot.services() if manage_services else []
+    configured = raw_snapshot.configured_services() if manage_services else []
+    known={item['label'] for item in configured}
+    configured.extend(item for item in items if item['label'] not in known)
     # A disabled login agent cannot silently restart on the old Mac after reboot.
     disabled = []
     snapshot_file = final_file.with_name('handover-snapshot.json')
@@ -106,7 +118,7 @@ def freeze(project, baseline_file, final_file, drive, databases, extra=(), *,
              'services': items, 'disabled': disabled}
     session.save(final_file, state)
     try:
-        for item in items:
+        for item in configured:
             disabled.append(item); state['disabled'] = disabled; session.save(final_file, state)
             set_disabled([item], True)
         raw_snapshot.prepare(project, snapshot_file, None, databases, extra,
@@ -125,8 +137,7 @@ def freeze(project, baseline_file, final_file, drive, databases, extra=(), *,
         return state
     except BaseException:
         state['phase'] = 'restore_required'; session.save(final_file, state)
-        set_disabled(disabled, False)
-        if manage_services: raw_snapshot.resume_services(items)
+        if manage_services:restore_original(state)
         state['phase'] = 'aborted'; session.save(final_file, state)
         raise
 
@@ -137,8 +148,7 @@ def restore(final_file):
         raise ValueError('Intel activation has been authorized. Do not restart the original producer')
     if state['phase'] not in ('frozen', 'exported', 'aborted', 'preparing', 'restore_required'):
         raise ValueError('No recoverable final freeze exists')
-    set_disabled(state.get('disabled', []), False)
-    raw_snapshot.resume_services(state['services'])
+    restore_original(state)
     state['phase'] = 'aborted'; session.save(final_file, state)
     return {'status': 'ORIGINAL_RESTORED', 'data_retained': True, 'intel_activation_allowed': False}
 

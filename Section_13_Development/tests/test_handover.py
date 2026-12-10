@@ -165,12 +165,33 @@ class HandoverTests(unittest.TestCase):
         def disabled(items,flag):
             saved=session.load(self.final)
             self.assertEqual(saved['disabled'],[agent]);calls.append(flag)
-        with patch.object(raw_snapshot,'services',return_value=[agent]),patch.object(handover,'set_disabled',side_effect=disabled),patch.object(raw_snapshot,'prepare',side_effect=ValueError('clone failed')),patch.object(raw_snapshot,'resume_services') as resume:
+        with patch.object(raw_snapshot,'services',return_value=[agent]),patch.object(raw_snapshot,'configured_services',return_value=[agent]),patch.object(handover,'set_disabled',side_effect=disabled),patch.object(raw_snapshot,'prepare',side_effect=ValueError('clone failed')),patch.object(raw_snapshot,'resume_services') as resume:
             with self.assertRaisesRegex(ValueError,'clone failed'):
                 handover.freeze(self.root,self.state,self.final,self.drive,[(self.db,'storage/klines.db')],minimum_free=0)
             self.assertEqual(calls,[True,False]);resume.assert_called_once_with([agent])
         self.assertEqual(session.load(self.final)['phase'],'aborted')
         self.assertTrue(self.db.is_file())
+
+    def test_restore_keeps_previously_disabled_legacy_agent_disabled(self):
+        active={'label':'active','domain':'gui/1/active'}
+        legacy={'label':'legacy','domain':'gui/1/legacy','was_disabled':True}
+        state={'services':[active],'disabled':[active,legacy]}
+        with patch.object(handover,'set_disabled') as disabled,patch.object(raw_snapshot,'resume_services') as resume:
+            handover.restore_original(state)
+            self.assertEqual(disabled.call_args_list[0].args,([active],False))
+            self.assertEqual(disabled.call_args_list[1].args,([legacy],True))
+            resume.assert_called_once_with([active])
+
+    def test_configured_agents_include_unloaded_legacy_and_preserve_disabled_flag(self):
+        import plistlib
+        from types import SimpleNamespace
+        agents=self.root/'Library/LaunchAgents';agents.mkdir(parents=True)
+        for name in ('com.tradingindicator.liverunner','com.scalp.liverunner'):
+            (agents/(name+'.plist')).write_bytes(plistlib.dumps({'Label':name,'ProgramArguments':['fixture']}))
+        with patch.object(raw_snapshot.Path,'home',return_value=self.root),patch.object(raw_snapshot.subprocess,'run',return_value=SimpleNamespace(stdout='disabled services = { "com.scalp.liverunner" => true }')):
+            values=raw_snapshot.configured_services()
+        self.assertEqual([v['label'] for v in values],['com.tradingindicator.liverunner','com.scalp.liverunner'])
+        self.assertFalse(values[0]['was_disabled']);self.assertTrue(values[1]['was_disabled'])
 
 
 class SupervisorTests(unittest.TestCase):

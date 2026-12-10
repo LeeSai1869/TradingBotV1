@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -56,6 +57,24 @@ def services():
         doc=plistlib.loads(plist.read_bytes())
         if doc.get('Label')!=label or not doc.get('ProgramArguments'):raise ValueError('Missing/mismatched launch agent: '+label)
         values.append({'label':label,'domain':domain,'plist':str(plist)})
+    return values
+
+
+def configured_services():
+    """Include unloaded legacy entries so the original cannot restart at login."""
+    domain=f'gui/{os.getuid()}'
+    result=subprocess.run(['launchctl','print-disabled',domain],capture_output=True,text=True,check=True)
+    values=[];seen=set()
+    for label in (*SERVICES,'com.scalp.liverunner'):
+        plist=Path.home()/'Library/LaunchAgents'/(label+'.plist')
+        if not plist.is_file():continue
+        doc=plistlib.loads(plist.read_bytes())
+        declared=doc.get('Label')
+        if declared not in (*SERVICES,'com.scalp.liverunner') or not doc.get('ProgramArguments'):raise ValueError('Unknown/malformed launch agent: '+label)
+        if declared in seen:continue
+        label=declared;seen.add(label)
+        match=re.search(r'"'+re.escape(label)+r'"\s*=>\s*(true|false)',result.stdout)
+        values.append({'label':label,'domain':domain+'/'+label,'plist':str(plist),'was_disabled':bool(match and match.group(1)=='true')})
     return values
 
 

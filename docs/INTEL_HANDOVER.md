@@ -18,8 +18,9 @@ Updating the app never deletes that baseline, archives, snapshots or originals.
    .venv-build/bin/python "$HOME/Desktop/TradingIndicator-Finalisation-Tools/TradingIndicator-USB-Sender.pyz" raw final-export --source "$PWD" --usb /Volumes/ESD-USB --pause-services
    ```
 
-   This authenticates the baseline report, disables login restart of the three
-   loaded original backend agents, stops them, recovers/checkpoints SQLite,
+   This authenticates the baseline report, disables login restart of known
+   original backend agents (including unloaded legacy entries), stops the three
+   loaded current agents, recovers/checkpoints SQLite,
    takes fresh APFS clones and leaves the original agents OFF. A fresh scan
    compares those frozen files with the verified baseline. Only changed binary
    blocks are AES-GCM encrypted onto USB, with authenticated full-file hashes.
