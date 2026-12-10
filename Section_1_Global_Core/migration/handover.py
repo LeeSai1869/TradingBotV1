@@ -99,9 +99,16 @@ def freeze(project, baseline_file, final_file, drive, databases, extra=(), *,
     # A disabled login agent cannot silently restart on the old Mac after reboot.
     disabled = []
     snapshot_file = final_file.with_name('handover-snapshot.json')
+    # Persist a recovery record BEFORE disabling even the first login agent.
+    state = {'format': 1, 'phase': 'preparing', 'session': secrets.token_hex(16),
+             'baseline_session': baseline['session'], 'key': baseline['key'], 'salt': baseline['salt'],
+             'snapshot_state': str(snapshot_file), 'baseline_state': str(baseline_file),
+             'services': items, 'disabled': disabled}
+    session.save(final_file, state)
     try:
         for item in items:
-            set_disabled([item], True); disabled.append(item)
+            disabled.append(item); state['disabled'] = disabled; session.save(final_file, state)
+            set_disabled([item], True)
         raw_snapshot.prepare(project, snapshot_file, None, databases, extra,
                              clone=clone, manage_services=manage_services, minimum_free=minimum_free,
                              key_material=(bytes.fromhex(baseline['salt']), bytes.fromhex(baseline['key'])),
@@ -117,8 +124,10 @@ def freeze(project, baseline_file, final_file, drive, databases, extra=(), *,
         session.save(final_file.parent / 'handover-baseline-report.json', session.load(report_path))
         return state
     except BaseException:
+        state['phase'] = 'restore_required'; session.save(final_file, state)
         set_disabled(disabled, False)
         if manage_services: raw_snapshot.resume_services(items)
+        state['phase'] = 'aborted'; session.save(final_file, state)
         raise
 
 
@@ -126,7 +135,7 @@ def restore(final_file):
     state = session.load(final_file)
     if state['phase'] == 'authorized':
         raise ValueError('Intel activation has been authorized. Do not restart the original producer')
-    if state['phase'] not in ('frozen', 'exported', 'aborted'):
+    if state['phase'] not in ('frozen', 'exported', 'aborted', 'preparing', 'restore_required'):
         raise ValueError('No recoverable final freeze exists')
     set_disabled(state.get('disabled', []), False)
     raw_snapshot.resume_services(state['services'])

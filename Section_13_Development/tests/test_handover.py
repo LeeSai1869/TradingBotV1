@@ -160,6 +160,18 @@ class HandoverTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT v FROM sample WHERE k=1').fetchone()[0],b'after retire')
         self.assertEqual(self.db.read_bytes(),Path(session.load(session.load(self.final)['snapshot_state'])['files'][0]['path']).read_bytes())
 
+    def test_freeze_failure_has_durable_restore_record_before_disabling_agents(self):
+        agent={'label':'fixture','domain':'gui/123/fixture','plist':'unused'};calls=[]
+        def disabled(items,flag):
+            saved=session.load(self.final)
+            self.assertEqual(saved['disabled'],[agent]);calls.append(flag)
+        with patch.object(raw_snapshot,'services',return_value=[agent]),patch.object(handover,'set_disabled',side_effect=disabled),patch.object(raw_snapshot,'prepare',side_effect=ValueError('clone failed')),patch.object(raw_snapshot,'resume_services') as resume:
+            with self.assertRaisesRegex(ValueError,'clone failed'):
+                handover.freeze(self.root,self.state,self.final,self.drive,[(self.db,'storage/klines.db')],minimum_free=0)
+            self.assertEqual(calls,[True,False]);resume.assert_called_once_with([agent])
+        self.assertEqual(session.load(self.final)['phase'],'aborted')
+        self.assertTrue(self.db.is_file())
+
 
 class SupervisorTests(unittest.TestCase):
     def test_login_uses_exact_profile_and_one_supervisor(self):
