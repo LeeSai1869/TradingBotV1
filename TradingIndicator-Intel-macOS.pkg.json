@@ -19,5 +19,7 @@
     "source_revision": "9bba0012986b1ec25a3e56f77e41e50ed631455a"
   },
   "usb_staging_enabled": true,
-  "sender_sha256": "e07a95c2aec80003b2ab7ce971ba777ee7a4efbc78de7196b437245df40fac5d"
+  "sender_sha256": "e964dd032c83ab02da033c01ae79b1bc1f0a74a02550aff17ce9318daba978f8",
+  "sender_source_revision": "37938a18499a633f66cf440829c98ae0f4569188",
+  "sender_minimum_receiver": "0.6.0"
 }
