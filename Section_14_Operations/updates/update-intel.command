@@ -33,7 +33,9 @@ if [ "$(field version)" != "$expected_version" ] || \
     exit 2
 fi
 if [ "$(field architecture)" != x86_64 ] || [ "$(field frozen_smoke.status)" != PASS ] || \
-   [ "$(field data_included)" != false ]; then
+   [ "$(field data_included)" != false ] || \
+   [ "$(field frozen_smoke.build_python)" != 3.14.4 ] || \
+   [ "$(field frozen_smoke.formula_signature)" != 87bb82e9b2a7c3e6b8ddcba6fd532165d164ccced7e61df6d8d75b0699eadbab ]; then
     echo 'Installer validation failed. Current app left running.'; exit 1
 fi
 git -C "$cache" show "$release:$name" > "$staging/$name"

@@ -19,7 +19,8 @@ class GitIntelUpdate(unittest.TestCase):
             version,source=(SCRIPT.parent/'intel-release.txt').read_text().split()
             metadata={'version':version,'architecture':'x86_64','data_included':False,
                       'sha256':hashlib.sha256(b'installer fixture').hexdigest(),
-                      'frozen_smoke':{'status':'PASS','source_revision':source}}
+                      'frozen_smoke':{'status':'PASS','source_revision':source,
+                        'build_python':'3.14.4','formula_signature':'87bb82e9b2a7c3e6b8ddcba6fd532165d164ccced7e61df6d8d75b0699eadbab'}}
             metadata.update(changes)
             (base/'metadata.json').write_text(json.dumps(metadata))
             commands={
@@ -66,6 +67,12 @@ print(str(v).lower() if isinstance(v,bool) else v)
 
     def test_data_bearing_package_cannot_install(self):
         result=self.check_release(data_included=True);self.assertEqual(result.returncode,1,result.stderr)
+
+    def test_incompatible_formula_fingerprint_cannot_install(self):
+        version,source=(SCRIPT.parent/'intel-release.txt').read_text().split()
+        result=self.check_release(frozen_smoke={'status':'PASS','source_revision':source,
+            'build_python':'3.14.7','formula_signature':'wrong'})
+        self.assertEqual(result.returncode,1,result.stderr)
 
 
 if __name__=='__main__':unittest.main()
