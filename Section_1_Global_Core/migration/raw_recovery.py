@@ -45,7 +45,7 @@ def open_key(batch,code,identity,recovery_file=None):
     except InvalidTag as error:raise ValueError('Recovery code did not authenticate. Use the English keyboard and check every group') from error
 
 
-def authenticate(batch,value,password,recovery_files=()):
+def authenticate(batch,value,password,recovery_files=(),recovery_identity=None):
     key=usb.password_key(password,bytes.fromhex(value['manifest']['salt']))
     try:usb.verify(key,value['manifest'],value['mac']);return key
     except ValueError as error:original_error=error
@@ -56,7 +56,7 @@ def authenticate(batch,value,password,recovery_files=()):
     for path in candidates:
         if path.stat().st_size>16384:continue
         try:
-            key=open_key(batch,password,value['manifest']['session'],recovery_file=path)
+            key=open_key(batch,password,recovery_identity or value['manifest']['session'],recovery_file=path)
             usb.verify(key,value['manifest'],value['mac']);return key
         except ValueError:continue
     raise ValueError('Recovery code did not authenticate. Use the English keyboard and check every group')

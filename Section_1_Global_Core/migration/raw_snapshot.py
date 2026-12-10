@@ -1,5 +1,5 @@
 """APFS file-clone preparation. No row export, full-copy fallback or activation."""
-from contextlib import ExitStack,closing
+from contextlib import ExitStack,closing,contextmanager
 import ctypes
 import json
 import os
@@ -15,6 +15,17 @@ from . import usb_session as session
 
 SERVICES=('com.tradingindicator.liverunner','com.tradingindicator.liquidity','com.tradingindicator.chart')
 RESERVE=20_000_000_000
+
+
+@contextmanager
+def stay_awake():
+    """Prevent idle system sleep only for this operation; permit display sleep."""
+    process=subprocess.Popen(['/usr/bin/caffeinate','-i','-w',str(os.getpid())]) if sys.platform=='darwin' else None
+    try:yield
+    finally:
+        if process is not None:
+            if process.poll() is None:process.terminate()
+            process.wait(timeout=5)
 
 
 def clone_file(source,target):
@@ -71,7 +82,7 @@ def config_sources(project):
     return values
 
 
-def prepare(project,state_file,password,databases,extra=(),*,clone=clone_file,manage_services=True,minimum_free=RESERVE,key_material=None,snapshot_root=None):
+def prepare(project,state_file,password,databases,extra=(),*,clone=clone_file,manage_services=True,minimum_free=RESERVE,key_material=None,snapshot_root=None,resume_on_success=True):
     project=Path(project).resolve();state_file=Path(state_file)
     if state_file.exists():raise ValueError('A raw snapshot session already exists; retain/resume it')
     if not databases:raise ValueError('No source databases selected; nothing was stopped')
@@ -137,8 +148,8 @@ def prepare(project,state_file,password,databases,extra=(),*,clone=clone_file,ma
     except BaseException:
         state['phase']='preparation_failed';session.save(state_file,state);raise
     finally:
-        try:resume_services(stopped) if manage_services else None
+        try:resume_services(stopped) if manage_services and (state['phase']!='ready' or resume_on_success) else None
         finally:
             # Keep the original intended list as an operator recovery record.
-            state['restore_attempted']=True;state['pause_seconds']=round(time.monotonic()-pause_started,3);session.save(state_file,state)
+            state['restore_attempted']=state['phase']!='ready' or resume_on_success;state['pause_seconds']=round(time.monotonic()-pause_started,3);session.save(state_file,state)
     return {'status':state['phase'],'session':state['session'],'files':len(state['files']),'bytes':sum(f['size'] for f in state['files']),'original_data_retained':True,'pause_seconds':state['pause_seconds'],'source_free_before':free_before,'source_free_after':shutil.disk_usage(project).free}

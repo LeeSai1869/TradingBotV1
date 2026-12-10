@@ -23,7 +23,7 @@ MODULES=['test_import_boundary',
          'test_policy_lock.PolicyLockTests.test_other_thread_respects_timeout_and_exception_releases_lock',
          'test_portable_launchers','test_standalone',
          'test_paper_bot','test_shared_bot_wallet','test_portability_foundation',
-         'test_drawings','test_range_volume_profile','test_market_changes_gateway','test_intel_installer','test_usb_migration','test_raw_migration','test_migration_finalisation']
+         'test_drawings','test_range_volume_profile','test_market_changes_gateway','test_intel_installer','test_usb_migration','test_raw_migration','test_migration_finalisation','test_handover']
 NODE=['drawings.test.mjs','drawings_interactions.test.mjs','drawing_background.test.mjs','session_breaks.test.mjs','chart_preferences.test.mjs','feature_legend.test.mjs','volume_average.test.mjs']
 
 

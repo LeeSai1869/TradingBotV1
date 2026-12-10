@@ -119,7 +119,7 @@ def prepare_migration(folder,headless=False):
     from tkinter import filedialog,simpledialog,messagebox
     from threading import Thread
     import queue
-    from Section_1_Global_Core.migration import usb_session,raw_transfer,raw_verify
+    from Section_1_Global_Core.migration import usb_session,raw_transfer,raw_verify,handover
     events=queue.Queue();busy=[False]
     status=tk.StringVar(value='Waiting for a USB batch.')
     tk.Label(window,textvariable=status,wraplength=540).pack(padx=24,pady=10)
@@ -147,13 +147,24 @@ def prepare_migration(folder,headless=False):
         try:
             while True:
                 kind,value=events.get_nowait()
+                if kind=='final_progress':
+                    amount=f"{value['done']/1e9:.2f}/{value['total']/1e9:.2f} GB" if value['unit']=='bytes' else f"{value['done']}/{value['total']} packets"
+                    status.set(f"{value['phase']}: {value['file']} · {amount}")
+                    continue
                 if kind=='verify_progress':
                     status.set(f"{value['phase']}: {value['file']} · {value['done']/1e9:.2f}/{value['total']/1e9:.2f} GB")
                     continue
                 if kind=='progress':status.set(f"Importing batch {value['batch']}, packet {value['packet']}. Original data is retained.")
                 else:
                     busy[0]=False;import_button.config(state='normal');close_button.config(state='normal')
-                    if kind=='verified':
+                    if kind=='final_received':
+                        status.set('Final source bytes verified. Return USB to original Mac for activation authorization. Workers remain OFF.')
+                        messagebox.showinfo('Final changes verified','All final files match the stopped source. Return this USB to the original Mac and run final-authorize. Original data and the baseline are retained.',parent=window)
+                    elif kind=='activated':
+                        status.set('Intel handover complete. Enabling automatic startup.')
+                        messagebox.showinfo('Intel activated','Final files are deployed and the build accepts their feature checkpoints. Automatic background startup will now be enabled. Keep original data until live operation is checked.',parent=window)
+                        close();return
+                    elif kind=='verified':
                         status.set('Baseline bytes and SQLite checks passed. Final synchronisation and handover are still required.')
                         messagebox.showinfo('Baseline verified','All reconstructed files match the authenticated source chunks and SQLite quick_check passed. Copy the verification report to USB. Workers remain OFF.',parent=window)
                     elif kind=='verify_error':
@@ -197,6 +208,31 @@ def prepare_migration(folder,headless=False):
         except (OSError,ValueError) as error:messagebox.showerror('Copy verification report',str(error),parent=window)
     tk.Button(window,text='Verify imported baseline (workers OFF)',command=verify_baseline).pack(pady=5)
     tk.Button(window,text='Copy verification report to USB',command=copy_report).pack(pady=5)
+    def final_action(activate=False):
+        if busy[0]:return
+        drive=filedialog.askdirectory(title='Select final handover USB',initialdir='/Volumes',parent=window)
+        if not drive:return
+        root=Path(drive).resolve()
+        if not os.path.ismount(root) or os.stat(root).st_dev==os.stat(folder).st_dev:
+            return messagebox.showerror('Final handover','Select the external USB drive',parent=window)
+        password=simpledialog.askstring('Final handover','Enter the original raw password or TI recovery code:',show='*',parent=window)
+        if password is None:return
+        busy[0]=True;import_button.config(state='disabled');close_button.config(state='disabled')
+        status.set('Activating authorized Intel profile.' if activate else 'Applying final binary changes, then checking complete final file hashes. Workers remain OFF.')
+        def run():
+            try:
+                from Section_1_Global_Core.migration import raw_snapshot
+                with raw_snapshot.stay_awake():
+                    if activate:
+                        result=handover.activate(folder,root,password,compatibility=check_compatibility)
+                        events.put(('activated',result))
+                    else:
+                        result=handover.receive(folder,root,password,progress=lambda info:events.put(('final_progress',info)))
+                        events.put(('final_received',result))
+            except Exception as error:events.put(('error',str(error)))
+        Thread(target=run,name='final-handover',daemon=True).start()
+    tk.Button(window,text='Import final changes (workers OFF)',command=final_action).pack(pady=5)
+    tk.Button(window,text='Activate Intel with source authorization',command=lambda:final_action(True)).pack(pady=5)
     previews=[]
     def inspect():
         raw_sessions=sorted((folder/'raw-migrations').glob('*/catalog.json'))
@@ -256,6 +292,13 @@ def worker_command(name,folder):
     return [*prefix,'--data-dir',str(folder),'--worker',name]
 
 
+def start_login_after_handover(folder):
+    """A separate short-lived process waits for this holding window's lock."""
+    prefix=[sys.executable] if getattr(sys,'frozen',False) else [sys.executable,str(Path(__file__).resolve())]
+    with (folder/'logs/login-setup.log').open('ab',buffering=0) as output:
+        subprocess.Popen([*prefix,'--data-dir',str(folder),'--enable-login','--no-browser'],stdout=output,stderr=subprocess.STDOUT)
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir',type=Path,default=None)
@@ -269,6 +312,8 @@ def main(argv=None):
     parser.add_argument('--inspect-raw',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--inspect-migration',help=argparse.SUPPRESS)
     parser.add_argument('--prepare-migration',action='store_true',help='Hold destination inactive; does not transfer data or start workers')
+    parser.add_argument('--enable-login',action='store_true',help='Enable verified Intel profile background startup at login')
+    parser.add_argument('--status',action='store_true',help='Print read-only worker and active-symbol checkpoint diagnostics')
     args=parser.parse_args(argv)
     if (args.accounts_from or args.include_raw_archive) and not args.import_legacy:parser.error('Account/raw import requires --import-legacy')
     folder=(args.data_dir or Path(os.environ.get('TRADINGBOT_DATA_DIR',Path.home()/'TradingIndicatorData'))).expanduser().resolve()
@@ -283,6 +328,22 @@ def main(argv=None):
         os.environ.setdefault('SSL_CERT_FILE',certifi.where())
     folder.mkdir(parents=True,exist_ok=True);(folder/'locks').mkdir(exist_ok=True)
     from Section_1_Global_Core import data_policy
+    if args.status:
+        if args.worker:raise ValueError('Status does not start a worker')
+        from Section_1_Global_Core.migration import status
+        print(json.dumps(status.collect(folder),indent=2));return 0
+    if args.enable_login:
+        if args.worker or args.self_test or args.import_legacy:raise ValueError('Login setup is a separate mode')
+        from portable_service import install_login
+        with data_policy._file_lock(folder/'locks/application.lock',data_policy.fcntl.LOCK_EX,30):
+            check_compatibility(folder)
+            install_login(sys.executable,folder,start=False)
+        install_login(sys.executable,folder,start=True)
+        print('Automatic startup enabled. Background supervisor started.',flush=True);return 0
+    if not args.worker and not args.no_browser and not args.self_test and not args.prepare_migration:
+        from portable_service import running
+        if running(folder):
+            webbrowser.open('http://127.0.0.1:8000/');return 0
     lock_name=args.worker or 'application'
     with data_policy._file_lock(folder/'locks'/(lock_name+'.lock'),data_policy.fcntl.LOCK_EX,0):
         if args.import_legacy:
@@ -295,10 +356,14 @@ def main(argv=None):
         initialize(folder)
         if args.prepare_migration:
             if args.worker or args.self_test or args.import_legacy:raise ValueError('Migration preparation is a separate launcher mode')
-            prepare_migration(folder,args.no_browser);return 0
+            prepare_migration(folder,args.no_browser)
+            if not (folder/'migration-pending.json').exists() and (folder/'handover-complete.json').exists():start_login_after_handover(folder)
+            return 0
         if (folder/'migration-pending.json').exists():
             if args.worker or args.self_test or args.no_browser:raise ValueError('Migration is pending. Workers are disabled until a verified transfer and handover; use --prepare-migration to view status.')
-            prepare_migration(folder);return 0
+            prepare_migration(folder)
+            if not (folder/'migration-pending.json').exists() and (folder/'handover-complete.json').exists():start_login_after_handover(folder)
+            return 0
         if args.public_origin:
             if args.worker:raise ValueError('Configure the origin through the main launcher')
             from Section_11_UI_UX.server import public_access
@@ -367,6 +432,23 @@ def main(argv=None):
                 assert (receiver/'migration-pending.json').exists()
                 verified=raw_verify.verify(receiver,identity,recovery_code)
                 assert verified['report']['complete'] and verified['report']['integrity_ok'] and verified['report']['activation_allowed'] is False
+                # Exercise final byte changes and authorization using the native
+                # APFS clone implementation, without touching any real service.
+                from Section_1_Global_Core.migration import handover
+                usb_session.save(drive/handover.ROOT/'baseline-verified.json',verified)
+                with closing(sqlite3.connect(source)) as connection:
+                    connection.execute('UPDATE sample SET v=? WHERE id=1',('verified final snapshot',));connection.commit()
+                final=home/'handover.json'
+                handover.freeze(home,state,final,drive,[(source,'storage/klines.db')],clone=clone,manage_services=False,minimum_free=0)
+                handover.export(final,drive,check_services=False)
+                handover.receive(receiver,drive,recovery_code,clone=clone)
+                assert (receiver/'migration-pending.json').exists()
+                handover.authorize(final,drive,check_services=False)
+                handover.activate(receiver,drive,recovery_code,compatibility=lambda _:None)
+                assert not (receiver/'migration-pending.json').exists()
+                assert (receiver/'storage/klines.db').read_bytes()==source.read_bytes()
+                from portable_service import login_document
+                assert login_document(sys.executable,receiver)['KeepAlive']
             if getattr(sys,'frozen',False):
                 import ssl
                 assert ssl.create_default_context().get_ca_certs(), 'Bundled TLS trust roots missing'
@@ -378,6 +460,9 @@ def main(argv=None):
             print(json.dumps(dict(status='PASS',profile=str(folder),formula_signature=current_signature(),engine=regime.VERSION)))
             return 0
         check_compatibility(folder)
+        if (folder/'handover-complete.json').is_file():
+            from Section_1_Global_Core.migration import handover
+            handover.retire_capture(folder)
         from Section_11_UI_UX.server import auth
         if args.setup:setup_account(folder,console=True);return 0
         if not auth.USERS_FILE.exists() and getattr(sys,'frozen',False) and sys.platform=='darwin' and not args.no_browser:
@@ -388,7 +473,8 @@ def main(argv=None):
             if args.no_browser:raise ValueError('Create accounts first with --setup')
             setup_account(folder)
         with socket.socket() as port:port.bind(('127.0.0.1',8000))
-        children=[];stopping=[False]
+        from portable_service import Supervisor
+        supervisor=Supervisor(folder,{name:worker_command(name,folder) for name in WORKERS});stopping=[False]
         for sig in (signal.SIGINT,signal.SIGTERM):signal.signal(sig,lambda *_:stopping.__setitem__(0,True))
         control=None
         if not args.no_browser:
@@ -402,30 +488,26 @@ def main(argv=None):
             control.protocol('WM_DELETE_WINDOW',lambda:stopping.__setitem__(0,True));control.update()
         with ExitStack() as files:
             try:
-                for name in WORKERS:
-                    output=files.enter_context((folder/'logs'/(name+'.log')).open('ab',buffering=0))
-                    child=subprocess.Popen(worker_command(name,folder),stdout=output,stderr=subprocess.STDOUT,cwd=ROOT)
-                    children.append((name,child))
+                supervisor.start()
+                if sys.platform=='darwin':
+                    # Keep an unattended transfer/runner awake without holding the display on.
+                    awake=subprocess.Popen(['/usr/bin/caffeinate','-i','-w',str(os.getpid())])
+                    files.callback(lambda:awake.terminate() if awake.poll() is None else None)
                 print(f'Trading Indicator running. Memory: {folder}. Stop with Ctrl+C. Closing the chart does not stop the server.',flush=True)
                 if not args.no_browser:
                     from urllib.request import urlopen
                     for _ in range(100):
-                        if stopping[0] or any(child.poll() is not None for _,child in children):break
+                        if stopping[0]:break
                         try:
                             with urlopen('http://127.0.0.1:8000/api/session',timeout=.5):pass
                             webbrowser.open('http://127.0.0.1:8000/');break
                         except OSError:time.sleep(.1)
                 while not stopping[0]:
                     if control:control.update()
-                    failed=[name for name,child in children if child.poll() is not None]
-                    if failed:raise RuntimeError('Service exited: '+', '.join(failed)+'. See profile logs; remaining services will stop.')
+                    supervisor.tick()
                     time.sleep(.5)
             finally:
-                for _,child in children:
-                    if child.poll() is None:child.terminate()
-                for _,child in children:
-                    try:child.wait(timeout=10)
-                    except subprocess.TimeoutExpired:child.kill();child.wait()
+                supervisor.close()
                 if control:control.destroy()
     return 0
 

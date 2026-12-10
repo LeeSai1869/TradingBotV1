@@ -12,13 +12,36 @@ from . import raw_snapshot,raw_transfer,usb_session,usb_sender
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['probe','snapshot','export','queue','ack','status','restore-services','unlock','final-plan','final-plan-status'])
+    parser.add_argument('command',choices=['probe','snapshot','export','queue','ack','status','restore-services','unlock','final-plan','final-plan-status','final-export','final-status','final-authorize','final-restore'])
     parser.add_argument('--source',type=Path,default=Path.cwd())
     parser.add_argument('--state',type=Path,default=Path.home()/'.tradingbot/migrations/raw-sender.json')
     parser.add_argument('--usb',type=Path)
     parser.add_argument('--batch-gb',type=float,default=28)
-    parser.add_argument('--pause-services',action='store_true',help='Explicitly stop the three active launch agents for consistent APFS clones, then restore them')
+    parser.add_argument('--pause-services',action='store_true',help='Allow consistent APFS capture; snapshot/plan restore services, final-export leaves original services stopped')
     args=parser.parse_args(argv)
+    if args.command.startswith('final-') and args.command not in ('final-plan','final-plan-status'):
+        from . import handover
+        final_file=args.state.with_name('handover.json')
+        if args.command=='final-status':
+            value=usb_session.load(final_file)
+            print(json.dumps({k:value.get(k) for k in ('phase','session','baseline_session','captured_utc')},indent=2));return 0
+        args.state.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+        import fcntl
+        with args.state.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if args.command=='final-restore':
+                print(json.dumps(handover.restore(final_file),indent=2));return 0
+            drive=usb_sender.validate_usb(args.usb or usb_sender.choose_usb(),args.source)
+            if args.command=='final-authorize':
+                print(json.dumps(handover.authorize(final_file,drive),indent=2));return 0
+            if not args.pause_services:raise ValueError('Final export requires --pause-services. The original stays stopped until handover or explicit final-restore')
+            print('FINAL HANDOVER: stopping original backend services and disabling their login restart. All original data is retained.',flush=True)
+            def progress(info):print(f"{info['file']}: {info['scanned']/1e9:.2f} GB scanned; {info['changed']/1e9:.2f} GB final changes",flush=True)
+            with raw_snapshot.stay_awake():
+                handover.freeze(args.source.resolve(),args.state,final_file,drive,usb_sender.sources(args.source.resolve()),raw_snapshot.config_sources(args.source.resolve()))
+                print(json.dumps(handover.export(final_file,drive,progress=progress),indent=2))
+            print('Original services remain OFF. Import final changes on Intel, then return this USB for final-authorize. Retain every original database.',flush=True)
+            return 0
     if args.command=='probe':print(json.dumps(raw_snapshot.probe(args.source.resolve())));return 0
     if args.command=='status':
         state=usb_session.load(args.state)
@@ -47,6 +70,8 @@ def main(argv=None):
             report=final_plan.plan(args.source,args.state,args.state.with_name('final-plan.json'),usb_sender.sources(args.source.resolve()),raw_snapshot.config_sources(args.source.resolve()),progress=progress)
             print(json.dumps(report,indent=2));return 0
         if args.command=='restore-services':
+            final_file=args.state.with_name('handover.json')
+            if final_file.exists() and usb_session.load(final_file)['phase']!='aborted':raise ValueError('A final handover is in progress; use final-restore before authorization, never restore-services')
             state=usb_session.load(args.state);raw_snapshot.resume_services(state['services']);print('Previously loaded services restored. Original data retained.');return 0
         if args.command=='snapshot':
             if not args.pause_services:raise ValueError('Snapshot preparation requires --pause-services; no services have been stopped')
