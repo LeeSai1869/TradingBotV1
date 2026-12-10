@@ -317,7 +317,9 @@ def main(argv=None):
     parser.add_argument('--chart-window',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--storage-status',action='store_true',help='Inventory active data, retained archives and backup disk usage')
     parser.add_argument('--clean-transfer-archives',action='store_true',help='Remove only authenticated redundant transport packets; retain active and baseline databases')
+    parser.add_argument('--clean-old-feature-backup',action='store_true',help='Remove only the recorded previous legacy backup; retain current feature snapshot and baseline')
     args=parser.parse_args(argv)
+    if args.clean_transfer_archives and args.clean_old_feature_backup:parser.error('Run one cleanup action at a time')
     if (args.accounts_from or args.include_raw_archive) and not args.import_legacy:parser.error('Account/raw import requires --import-legacy')
     folder=(args.data_dir or Path(os.environ.get('TRADINGBOT_DATA_DIR',Path.home()/'TradingIndicatorData'))).expanduser().resolve()
     if args.chart_window:
@@ -335,12 +337,13 @@ def main(argv=None):
         os.environ.setdefault('SSL_CERT_FILE',certifi.where())
     folder.mkdir(parents=True,exist_ok=True);(folder/'locks').mkdir(exist_ok=True)
     from Section_1_Global_Core import data_policy
-    if args.storage_status or args.clean_transfer_archives:
+    if args.storage_status or args.clean_transfer_archives or args.clean_old_feature_backup:
         from Section_1_Global_Core.migration import storage_cleanup
-        if args.clean_transfer_archives:
+        if args.clean_transfer_archives or args.clean_old_feature_backup:
             import getpass
             with data_policy._file_lock(folder/'locks/storage-cleanup.lock',data_policy.fcntl.LOCK_EX,0):
-                result=storage_cleanup.clean(folder,getpass.getpass('Original transfer password or TI recovery code: '))
+                action=storage_cleanup.clean_old_feature_backup if args.clean_old_feature_backup else storage_cleanup.clean
+                result=action(folder,getpass.getpass('Original transfer password or TI recovery code: '))
         else:result=storage_cleanup.inventory(folder)
         print(json.dumps(result,indent=2));return 0
     if args.status:

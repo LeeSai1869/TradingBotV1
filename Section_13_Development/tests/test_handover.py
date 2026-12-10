@@ -208,6 +208,14 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(baseline.read_bytes(),before_baseline);self.assertEqual(self.db.read_bytes(),before)
         self.assertTrue((baseline.parents[2]/'archive/batch-00001/manifest.json').exists())
         self.assertEqual(storage_cleanup.clean(self.profile,self.password)['files_removed'],0)
+        from Section_1_Global_Core.migration import feature_backup
+        source=self.profile/'storage/features.db'
+        with closing(sqlite3.connect(source)) as db:db.execute('CREATE TABLE sample(v)');db.execute('INSERT INTO sample VALUES (42)');db.commit()
+        partial=source.with_name('features.pre-pine-v3.db');partial.write_bytes(b'interrupted old copy')
+        with patch('builtins.print'):feature_backup.prepare(self.profile,clone=shutil.copy2)
+        result=storage_cleanup.clean_old_feature_backup(self.profile,self.password)
+        self.assertEqual(result['bytes_removed'],len(b'interrupted old copy'))
+        self.assertTrue(partial.is_file());self.assertTrue(source.is_file());self.assertTrue(baseline.is_file())
 
     def test_cleanup_refuses_symlink_packets_and_inactive_profile(self):
         from Section_1_Global_Core.migration import storage_cleanup

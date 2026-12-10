@@ -48,9 +48,9 @@ def create(url='http://127.0.0.1:8000/', *, show=True):
 
     application=NSApplication.sharedApplication();application.setActivationPolicy_(NSApplicationActivationPolicyRegular)
     menu=NSMenu.alloc().init();application.setMainMenu_(menu)
-    root=NSMenuItem.alloc().init();menu.addItem_(root);appmenu=NSMenu.alloc().initWithTitle_('Trading Indicator');root.setSubmenu_(appmenu)
+    root=NSMenuItem.alloc().init();root.setTitle_('Trading Indicator');menu.addItem_(root);appmenu=NSMenu.alloc().initWithTitle_('Trading Indicator');root.setSubmenu_(appmenu)
     appmenu.addItemWithTitle_action_keyEquivalent_('Quit chart window','terminate:','q')
-    edit=NSMenuItem.alloc().init();menu.addItem_(edit);submenu=NSMenu.alloc().initWithTitle_('Edit');edit.setSubmenu_(submenu)
+    edit=NSMenuItem.alloc().init();edit.setTitle_('Edit');menu.addItem_(edit);submenu=NSMenu.alloc().initWithTitle_('Edit');edit.setSubmenu_(submenu)
     for title,action,key in [('Undo','undo:','z'),('Cut','cut:','x'),('Copy','copy:','c'),('Paste','paste:','v'),('Select All','selectAll:','a')]:
         submenu.addItemWithTitle_action_keyEquivalent_(title,action,key)
     frame=NSScreen.mainScreen().visibleFrame();x,y,w,h=frame_for_screen(frame.origin.x,frame.origin.y,frame.size.width,frame.size.height)
@@ -61,6 +61,7 @@ def create(url='http://127.0.0.1:8000/', *, show=True):
     configuration=WKWebViewConfiguration.alloc().init()
     view=WKWebView.alloc().initWithFrame_configuration_(window.contentView().bounds(),configuration)
     view.setAutoresizingMask_(NSViewWidthSizable|NSViewHeightSizable);window.setContentView_(view)
+    window.makeFirstResponder_(view)
     delegate=ChartDelegate.alloc().init();delegate.setup(view,show)
     application.setDelegate_(delegate);view.setNavigationDelegate_(delegate);view.setUIDelegate_(delegate)
     view.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url)))

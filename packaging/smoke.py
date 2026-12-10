@@ -13,6 +13,9 @@ with tempfile.TemporaryDirectory() as directory:
     result=subprocess.run([str(executable.resolve()),'--data-dir',str(Path(directory)/'Portable memory'),'--self-test'],text=True,capture_output=True)
     if result.returncode:
         print(result.stdout);print(result.stderr,file=sys.stderr)
+        import base64
+        diagnostic=base64.b64encode((result.stdout+'\n'+result.stderr).encode()).decode()
+        print('::error::FROZEN_SMOKE_DIAGNOSTIC_BASE64='+diagnostic[-50000:])
         for line in result.stderr.splitlines()[-18:]:print('::error::'+line.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
         raise SystemExit(result.returncode)
     packet=json.loads(result.stdout)

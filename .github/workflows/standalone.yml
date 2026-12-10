@@ -31,6 +31,20 @@ jobs:
         with:
           python-version: ${{ inputs.python_version }}
       - run: python -m pip install -r packaging/requirements/standalone.txt
+      - name: Probe native chart window
+        if: runner.os == 'macOS'
+        run: |
+          python - <<'PY'
+          import base64,traceback
+          try:
+              from portable_window import smoke
+              smoke()
+              print('Native WebKit navigation and JavaScript passed')
+          except BaseException:
+              diagnostic=base64.b64encode(traceback.format_exc().encode()).decode()
+              print('::error::NATIVE_WINDOW_DIAGNOSTIC_BASE64='+diagnostic)
+              raise
+          PY
       - run: python packaging/build_usb_sender.py
       - run: python dist/TradingIndicator-USB-Sender.pyz --help
       - run: python -m PyInstaller --clean --noconfirm packaging/TradingIndicator.spec

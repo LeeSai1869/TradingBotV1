@@ -138,6 +138,17 @@ follow symlinks, and it refuses altered or multiply linked transport files.
 Any later removal of retained baseline or old backups needs a separate review
 of active operation and the storage inventory; it is never part of this command.
 
+If the inventory shows a large previous legacy backup, this separate command
+removes only the previous backup recorded and quarantined by 0.6.1. It requires
+the same authentication and an intact current feature snapshot and baseline:
+
+```sh
+/Applications/TradingIndicator.app/Contents/MacOS/TradingIndicator --clean-old-feature-backup
+```
+
+It never removes the new APFS snapshot or the baseline. Other unrecognized
+backup files are retained for explicit inventory review.
+
 Before original cleanup, verify live prices, feature checkpoint progression,
 account/drawing visibility, normal relaunch, logout/login, and sleep/wake on the
 real Intel machine. Browser-local settings and machine-bound notification

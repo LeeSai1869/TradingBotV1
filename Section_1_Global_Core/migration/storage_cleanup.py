@@ -4,6 +4,7 @@ Never removes active databases, reconstructed baselines, drawings, credentials,
 receipts, recovery envelopes, snapshots, or the original laptop's data.
 """
 import os
+import re
 from pathlib import Path
 import shutil
 from . import handover, raw_recovery, raw_transfer, usb, usb_session as session
@@ -84,4 +85,32 @@ def clean(profile,password):
             'baseline_session':value['baseline_session'],'active_databases_retained':True,'baseline_retained':True,
             'original_laptop_untouched':True,'receipts_and_recovery_retained':True}
     session.save(Path(profile)/'logs/transport-archive-cleanup.json',result)
+    return result
+
+
+def clean_old_feature_backup(profile,password):
+    """Remove only the previous backup quarantined by the new clone preparer."""
+    profile=Path(profile).resolve();plan(profile,password) # Authenticate activation and require intact retained baseline.
+    backup=profile/'storage/features.pre-pine-v3.db';record=backup.with_suffix('.db.clone.json')
+    value=session.load(record)
+    from . import feature_backup
+    if value.get('kind')!='APFS_LEGACY_FEATURE_BACKUP' or value.get('fingerprint')!=feature_backup.fingerprint(backup):
+        raise ValueError('A complete independent feature snapshot must be retained before old-backup cleanup')
+    previous=value.get('preserved_previous');files=[]
+    if previous:
+        old=Path(previous)
+        if old.parent.resolve()!=(profile/'storage').resolve() or not re.fullmatch(r'features\.pre-pine-v3\.preserved-[0-9a-f]{32}\.db',old.name):
+            raise ValueError('Old-backup path does not match the recorded quarantine')
+        for suffix in ('','-journal','-wal','-shm'):
+            target=Path(str(old)+suffix)
+            if target.is_symlink():raise ValueError('Old backup is a symlink; cleanup refused')
+            if target.exists():
+                if target.stat().st_nlink!=1:raise ValueError('Old backup is multiply linked; retain for inspection')
+                files.append(target)
+    total=sum(p.stat().st_size for p in files)
+    for path in files:path.unlink()
+    value['preserved_previous']=None;session.save(record,value)
+    result={'status':'RECORDED_OLD_FEATURE_BACKUP_REMOVED','files_removed':len(files),'bytes_removed':total,
+            'active_features_retained':True,'complete_clone_retained':True,'baseline_retained':True,'original_laptop_untouched':True}
+    session.save(profile/'logs/old-feature-backup-cleanup.json',result)
     return result
