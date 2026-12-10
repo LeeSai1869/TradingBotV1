@@ -4,7 +4,7 @@ on:
     inputs:
       python_version:
         description: Python version matching production memory
-        default: "3.14"
+        default: "3.14.4"
         required: true
       target:
         description: Native build target

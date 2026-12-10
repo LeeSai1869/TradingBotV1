@@ -42,3 +42,7 @@ then registers login startup and opens the app. A worker that does not stop bloc
 replacement. The updater never removes profile databases, research or checkpoints.
 Download and release-gate tests use fake macOS commands; actual installation and
 post-update responsiveness must still be checked on the Intel machine.
+
+The Intel update gate also requires Python 3.14.4 and the deployed formula
+fingerprint. A build with a different fingerprint must not replace an active
+profile without a separate compatibility review.
