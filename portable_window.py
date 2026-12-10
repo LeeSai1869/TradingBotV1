@@ -17,6 +17,21 @@ def create(url='http://127.0.0.1:8000/', *, show=True):
     from WebKit import WKWebView,WKWebViewConfiguration,WKNavigationActionPolicyAllow,WKNavigationActionPolicyCancel
     import objc
 
+    # Formal protocol encodings identify a block argument but do not provide
+    # its callable signature when Python implements the delegate. Register the
+    # callback signatures explicitly before creating the delegate class.
+    callbacks={
+        b'webView:decidePolicyForNavigationAction:decisionHandler:':(4,[b'q']),
+        b'webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:':(5,[]),
+        b'webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:':(5,[objc._C_NSBOOL]),
+        b'webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:':(6,[b'@']),
+        b'webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:':(5,[b'@']),
+    }
+    for selector,(argument,types) in callbacks.items():
+        arguments={0:{'type':b'^v'}}
+        arguments.update({index:{'type':kind} for index,kind in enumerate(types,1)})
+        objc.registerMetaDataForSelector(b'ChartDelegate',selector,{'arguments':{argument:{'callable':{'retval':{'type':b'v'},'arguments':arguments}}}})
+
     # Keep delegates alive for exactly the lifetime of the window.
     class ChartDelegate(NSObject, protocols=[objc.protocolNamed('WKNavigationDelegate'),objc.protocolNamed('WKUIDelegate'),objc.protocolNamed('NSApplicationDelegate')]):
         @objc.python_method
