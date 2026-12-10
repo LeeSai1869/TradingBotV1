@@ -6,6 +6,43 @@ from unittest.mock import Mock,patch
 from Section_1_Global_Core import pipeline_scheduler as p
 
 class PipelineScheduling(TestCase):
+    def test_idle_replay_refills_until_deadline_and_preserves_rotation(self):
+        elapsed=[0.]
+        def batch(*args,**kwargs):
+            elapsed[0]+=1
+            self.assertIs(kwargs['rotation'],self.state)
+            self.assertLessEqual(kwargs['time_budget'],1.)
+            return 20
+        self.mods[p.FEATURES].maintenance.side_effect=batch
+        with patch.object(p.feature_runtime,'read',return_value={'max_bars':1000,'time_budget':1.}):
+            rows=self.runner.replay_idle(clock=lambda:elapsed[0],wall=lambda:100.)
+        self.assertEqual(rows,200)
+        self.assertEqual(self.mods[p.FEATURES].maintain_recent.call_count,10)
+
+    def test_idle_replay_yields_to_live_work_and_stops_when_no_progress(self):
+        self.mods[p.FEATURES].maintain_recent.return_value=1
+        self.mods[p.FEATURES].maintain_recent.side_effect=None
+        self.assertEqual(self.runner.replay_idle(wall=lambda:100.),0)
+        self.mods[p.FEATURES].maintenance.assert_not_called()
+        self.mods[p.FEATURES].maintain_recent.return_value=0
+        self.assertEqual(self.runner.replay_idle(wall=lambda:100.),0)
+        self.assertEqual(self.mods[p.FEATURES].maintenance.call_count,1)
+
+    def test_idle_replay_respects_close_boundary_and_shutdown(self):
+        self.assertEqual(self.runner.replay_idle(wall=lambda:300.),0)
+        self.assertEqual(self.runner.replay_idle(wall=lambda:299.5),0)
+        self.assertEqual(self.runner.replay_idle(lambda:True,wall=lambda:100.),0)
+        self.mods[p.FEATURES].maintenance.assert_not_called()
+
+    def test_idle_replay_shortens_last_batch_before_candle_close(self):
+        elapsed=[0.]
+        def batch(*args,**kwargs):
+            elapsed[0]+=kwargs['time_budget']
+            return 1
+        self.mods[p.FEATURES].maintenance.side_effect=batch
+        self.assertEqual(self.runner.replay_idle(clock=lambda:elapsed[0],wall=lambda:298.5),1)
+        self.assertEqual(self.mods[p.FEATURES].maintenance.call_args.kwargs['time_budget'],.5)
+
     def setUp(self):
         self.calls=[]
         def module(name):

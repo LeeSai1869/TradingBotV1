@@ -40,4 +40,4 @@ pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='TradingIndicator',console=True)
 coll=COLLECT(exe,a.binaries,a.datas,name='TradingIndicator')
 if sys.platform=='darwin':
-    app=BUNDLE(coll,name='TradingIndicator.app',bundle_identifier='com.tradingindicator.desktop',info_plist={'CFBundleDisplayName':'Trading Indicator','CFBundleShortVersionString':'0.6.2','CFBundleVersion':'0.6.2','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSAppTransportSecurity':{'NSAllowsLocalNetworking':True}})
+    app=BUNDLE(coll,name='TradingIndicator.app',bundle_identifier='com.tradingindicator.desktop',info_plist={'CFBundleDisplayName':'Trading Indicator','CFBundleShortVersionString':'0.6.3','CFBundleVersion':'0.6.3','LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSAppTransportSecurity':{'NSAllowsLocalNetworking':True}})

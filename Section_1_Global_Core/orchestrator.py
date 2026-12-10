@@ -376,13 +376,17 @@ class GlobalCoreOrchestrator:
         print(flush=True)
 
         while not self._stop:
+            replayed=0
             try:
                 self.cycle()
+                if self._pipeline and not self._stop:
+                    replayed=self._pipeline.replay_idle(lambda:self._stop)
+                    if replayed:_save_state(self._state)
             except Exception as e:
                 print(f"[orchestrator] fatal cycle error: {e}", flush=True)
                 traceback.print_exc()
 
-            for _ in range(self.poll_seconds):
+            for _ in range(0 if replayed else self.poll_seconds):
                 if self._stop:
                     break
                 time.sleep(1)

@@ -9,7 +9,7 @@ import importlib
 import json
 import sqlite3
 import time
-from . import data_policy, work_priority
+from . import data_policy, work_priority, feature_runtime
 from .memory_storage.Storage import features_store, klines_store
 from .memory_storage.market_data import update_klines
 
@@ -211,6 +211,36 @@ class PipelineScheduler:
                             analytics._status.pop((s,t,e),None)
                             analytics.analytical_history._messages.pop((s,t,e),None)
                         self.frontiers[s,t]=target
+
+    def replay_idle(self, stopped=lambda: False, *, clock=time.monotonic, wall=time.time):
+        """Refill spare runner time, checking live work between committed batches.
+
+        Return to downloads/downstream work at least every ten seconds and before
+        the next candle close. This is one writer, not competing replay threads.
+        """
+        existing,_=self.cohorts();intervals=data_policy.active_intervals()
+        if not existing or not intervals or stopped():return 0
+        period=min(work_priority.interval_milliseconds(t) for t in intervals)/1000
+        now=wall()
+        # Let normal ingest handle a just-closed candle and the close boundary.
+        if now%period<2:return 0
+        allowance=min(10.,period-now%period-1.)
+        if allowance<=0:return 0
+        deadline=clock()+allowance
+        runtime=feature_runtime.read();features=self.modules[FEATURES];total=0
+        while not stopped() and clock()<deadline:
+            # Any live progress yields immediately to the full pipeline, including
+            # decisions and classifications. Historical replay cannot consume it.
+            if features.maintain_recent(existing,intervals,time_budget=.1):break
+            remaining=deadline-clock()
+            if remaining<=0 or stopped():break
+            count=features.maintenance(existing,intervals,
+                max_bars=runtime['max_bars'],time_budget=min(1.,runtime['time_budget'],remaining),
+                rotation=self.state)
+            total+=count
+            if not count:break  # No useful work: keep the normal idle poll.
+        if total:print(f'[pipeline] spare-time replay: +{total} feature packets; yielding to live pipeline',flush=True)
+        return total
 
     def initialize(self,intervals,rows):
         if not self.new or not intervals:return

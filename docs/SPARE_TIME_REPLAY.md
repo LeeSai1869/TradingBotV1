@@ -1,0 +1,27 @@
+# Live-first spare-time feature replay
+
+Intel installer 0.6.3 keeps normal download, recent-feature, classification and
+decision turns first. After a normal cycle, the same runner refills otherwise
+spare time with chronological feature replay rather than immediately polling
+again. It uses the existing persisted pair rotation and checkpoint transactions.
+
+Each refill lasts up to ten seconds before returning to the full pipeline.
+Before each batch it checks recent feature work; any live progress yields to
+the full pipeline immediately. Batches use the configured feature row limit and
+at most one second of the configured feature time budget. The final batch is
+shortened before the earliest active candle close, with a one-second margin.
+The first two seconds after a close are reserved for normal ingestion.
+Deadlines are cooperative: a single calculation or database commit can overrun.
+
+Successful refill skips the ordinary idle sleep. Empty refill retains normal
+polling to avoid a busy loop. Shutdown is checked between batches and the pair
+cursor is saved after refill. No new writer process, formula changes, checkpoint
+reset, database copy or deletion is introduced. The backend's existing live price
+and provisional indicator paths are unchanged; this does not promise current
+stateful indicators for pairs whose historical feature replay is incomplete.
+
+Tests cover refill, live-work preemption, no-progress exit, shutdown and candle
+boundaries, alongside existing pipeline ordering and feature runtime tests.
+Real throughput and UI responsiveness still need observation on the Intel Mac.
+Pulling the source checkout alone does not update the installed application;
+install the matching native Intel package.
