@@ -40,18 +40,57 @@ fi
 record="$HOME/Desktop/TradingIndicator-Retirement-Record"
 mkdir -p "$record"
 chmod 700 "$record"
-if [ -e "$record/original-source.bundle" ]; then
-    echo 'STOP: a retirement source backup already exists. Review it before retrying.'; exit 1
+# Reuse the verified backup from a prior stopped attempt; never overwrite it.
+if [ ! -e "$record/original-source.bundle" ]; then
+    git -C "$project" bundle create "$record/original-source.bundle" --all
 fi
-# Preserve source history and tracked local edits, without copying databases.
-git -C "$project" bundle create "$record/original-source.bundle" --all
-git -C "$project" bundle verify "$record/original-source.bundle"
+git -C "$project" bundle verify "$record/original-source.bundle" > "$record/bundle-verification.log" 2>&1
+saved_head=$(git -C "$project" bundle list-heads "$record/original-source.bundle" HEAD | awk '{print $1}')
+if [ "$saved_head" != "$(git -C "$project" rev-parse HEAD)" ]; then
+    echo 'STOP: original HEAD changed since the backup. Retain both copies for review.'; exit 1
+fi
 git -C "$project" diff --binary HEAD > "$record/original-local-changes.patch"
-git -C "$project" ls-files --others --exclude-standard > "$record/untracked-files.txt"
-if [ -s "$record/untracked-files.txt" ]; then
-    echo "STOP: additional untracked files need preservation. See $record/untracked-files.txt"
-    exit 1
-fi
+"$project/.venv-build/bin/python" - "$project" "$record" <<'BACKUPPY'
+import hashlib,json,os,shutil,subprocess,sys
+from pathlib import Path
+project,record=map(Path,sys.argv[1:])
+root=project.resolve()
+prefix='.migration-file-snapshots/88858e464eeb46e29351305efa735870/'
+allowed={prefix+name for name in ('accounts/users.json','config/feature_runtime.json',
+    'config/runtime_policy.json','config/symbols.json','config/ui_config.json',
+    'state/daily_refresh.json','state/runner.json')}
+allowed.add('Section_1_Global_Core/memory_storage/Storage/features.db.compaction.json')
+names=[os.fsdecode(n) for n in subprocess.check_output(
+    ['git','-C',str(project),'ls-files','--others','--exclude-standard','-z']).split(b'\0') if n]
+(record/'untracked-files.txt').write_text(''.join(n+'\n' for n in names))
+unknown=set(names)-allowed
+if unknown:raise SystemExit('STOP: new unreviewed files need preservation: '+repr(sorted(unknown)))
+# Validate all sources before copying any file. Only the eight reviewed small
+# metadata files are admitted; database payloads never enter the recovery record.
+for name in names:
+    source=project/name
+    if source.is_symlink() or not source.resolve().is_relative_to(root) or not source.is_file():
+        raise SystemExit('STOP: unsafe source path: '+name)
+if sum((project/n).stat().st_size for n in names)>64*1024**2:
+    raise SystemExit('STOP: metadata exceeds 64 MiB; review before copying.')
+backup=record/'preserved-untracked'
+if backup.is_symlink():raise SystemExit('STOP: metadata backup folder is a symbolic link.')
+manifest=[]
+for name in names:
+    source=project/name;target=backup/name
+    ancestor=target.parent
+    while not ancestor.exists() and not ancestor.is_symlink():ancestor=ancestor.parent
+    if target.is_symlink() or not ancestor.resolve().is_relative_to(record.resolve()):
+        raise SystemExit('STOP: unsafe backup path.')
+    target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(source,target)
+    digest=hashlib.sha256(source.read_bytes()).hexdigest()
+    if hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
+        raise SystemExit('STOP: metadata copy verification failed: '+name)
+    manifest.append({'path':name,'sha256':digest,'bytes':target.stat().st_size})
+(record/'preserved-untracked-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+print(f'Preserved and SHA-256 verified {len(manifest)} reviewed metadata files. Source Git backup verified.')
+BACKUPPY
 for label in com.tradingindicator.liverunner com.tradingindicator.liquidity com.tradingindicator.chart com.scalp.liverunner; do
     launchctl disable "gui/$(id -u)/$label"
     agent="$HOME/Library/LaunchAgents/$label.plist"
