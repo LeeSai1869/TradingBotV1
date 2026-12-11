@@ -4,6 +4,7 @@ import { logicalShift, readableRange } from "./window_state.js";
 import * as symbolControl from "../controls/symbol/index.js";
 import * as timeframeControl from "../controls/timeframe/index.js";
 import * as reloadControl from "../controls/reload/index.js";
+import {rememberedChart} from '../controls/settings/index.js';
 import * as latestControl from "../controls/latest/index.js";
 import * as storedPoll from "./stored_poll.js";
 import {zoneReadiness} from '../overlays/zones/readiness.js';
@@ -236,7 +237,13 @@ async function loadAll() {
     if(target.has('at')){
         try{await window.openAlertChart({symbol:target.get('symbol'),interval:target.get('interval'),bar_time:Number(target.get('at'))});}
         catch(error){status().textContent=error.message;}
-    }else await loadAll();
+    }else {
+        const remembered=rememberedChart(),symbolSelect=document.getElementById('symbol'),tfSelect=document.getElementById('interval');
+        if(remembered&&[...symbolSelect.options].some(option=>option.value===remembered.symbol)&&[...tfSelect.options].some(option=>option.value===remembered.timeframe)){
+            symbolSelect.value=remembered.symbol;symbolControl.syncSelection();tfSelect.value=remembered.timeframe;timeframeControl.refreshButtons();
+        }
+        await loadAll();
+    }
     const interval = Composer.config.stored_refresh_ms ?? 5000;
     storedPoll.start(interval, DataCache.liveEnabled);
 })();

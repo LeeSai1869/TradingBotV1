@@ -15,7 +15,7 @@ from . import usb
 
 RESERVE=8_000_000_000
 PACKET_PLAIN=32*1024**2
-TARGETS={'storage/klines.db','storage/features.db','storage/ADCN.db','storage/metadata.db','storage/liquidity/liquidity.db','storage/sentiment_sources.db','accounts/alerts.sqlite3','accounts/drawings.sqlite3','accounts/paper-bot.sqlite3'}
+TARGETS={'storage/klines.db','storage/features.db','storage/ADCN.db','storage/metadata.db','storage/liquidity/liquidity.db','storage/sentiment_sources.db','accounts/alerts.sqlite3','accounts/drawings.sqlite3','accounts/chart_preferences.sqlite3','accounts/paper-bot.sqlite3'}
 
 def save(path,value):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)

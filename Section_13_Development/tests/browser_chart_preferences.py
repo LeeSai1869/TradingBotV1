@@ -14,6 +14,9 @@ async def exercise(base,library):
         await page.wait_for_function('Composer?.mounted && DataCache.bars.length===2000 && !DataCache.loading');await settle(page)
         async def chart(symbol,frame):
             await page.evaluate('([symbol,frame])=>DataCache.loadInitial(symbol,frame)',[symbol,frame]);await settle(page)
+        async def save():
+            await page.locator('.settings-save').click()
+            await page.locator('#settings-dialog').wait_for(state='hidden')
         async def settings():
             await page.get_by_role('button',name='Open settings',exact=True).click()
             await page.get_by_role('tab',name='Features',exact=True).click()
@@ -25,7 +28,7 @@ async def exercise(base,library):
         await page.get_by_label('London session Separator color',exact=True).fill('#123456')
         await page.get_by_label('London session Separator width',exact=True).select_option('3')
         await page.get_by_label('London session Separator line style',exact=True).select_option('dashed')
-        await page.locator('.settings-save').click();await settle(page)
+        await save();await settle(page)
         await page.wait_for_function("document.querySelector('#session-break-lines line[data-session=london]')")
         legend=page.locator('.feature-legend-row').filter(has=page.get_by_role('button',name='Sessions & Daily Separator feature settings',exact=True))
         await legend.get_by_role('button',name='Hide Sessions & Daily Separator on chart',exact=True).click();await settle(page)
@@ -40,11 +43,11 @@ async def exercise(base,library):
         assert await line.get_attribute('stroke-width')=='3'
         await page.evaluate("window.dispatchEvent(new CustomEvent('feature-visibility-change',{detail:{feature:'RSI',visible:false}}))")
         assert await page.evaluate('Composer.config.featureStyles.rsi.visible') is False
-        await settings();await page.locator('.settings-save').click()
+        await settings();await save()
         await chart('SUIUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
-        await page.get_by_label('Tokyo session Display',exact=True).check();await page.locator('.settings-save').click()
+        await page.get_by_label('Tokyo session Display',exact=True).check();await save()
         await chart('BTCUSDT','1m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is False
@@ -53,12 +56,12 @@ async def exercise(base,library):
         assert await page.evaluate('Composer.config.featureStyles.rsi.visible') is False
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('London session Display',exact=True).uncheck()
-        await page.locator('.settings-save').click();await settle(page)
+        await save();await settle(page)
         assert await page.locator('#session-break-lines line[data-session=london]').count()==0
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.color')=='#123456'
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
         await page.get_by_label('London session Display',exact=True).check()
-        await page.locator('.settings-save').click()
+        await save()
         await chart('SUIUSDT','15m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         await page.reload();await sign_in(page,'user')
@@ -68,7 +71,7 @@ async def exercise(base,library):
         # Explicit coin save applies to another timeframe; exact save remains stronger.
         await chart('SUIUSDT','15m');await settings()
         await page.get_by_label('Save settings for',exact=True).select_option('coin')
-        await page.locator('.settings-save').click()
+        await save()
         await chart('SUIUSDT','1m');assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         # Apply alone does not save a new chart override.
         await settings();await page.get_by_role('button',name='Sessions & Daily Separator',exact=True).click()
@@ -78,11 +81,12 @@ async def exercise(base,library):
         await chart('BTCUSDT','15m');await chart('SUIUSDT','1m')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         await settings();await page.get_by_label('Save settings for',exact=True).select_option('default')
-        await page.locator('.settings-save').click()
+        await save()
         await chart('BTCUSDT','1m');assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         await chart('BTCUSDT','15m');assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is True
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is False
         await settings();await page.get_by_role('button',name='Remove saved settings',exact=True).click()
+        await page.locator('#settings-dialog').wait_for(state='hidden')
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.tokyo.visible') is True
         assert await page.evaluate('Composer.config.sessionBreaks.sessions.london.visible') is False
         assert not errors,errors

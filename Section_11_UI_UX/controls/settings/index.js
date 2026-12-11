@@ -1,4 +1,4 @@
-// Chart preferences are browser-local. Runner policies remain owned by Core.
+// Account-owned chart preferences. Runner policies remain owned by Core.
 import { FEATURE_STYLES, migrateStyles } from "./feature_styles.js";
 import {hiddenFeatures,changeFeature,renderLegend} from "./feature_legend.js";
 import {normalizeHud} from "../workspace/preferences.js";
@@ -10,16 +10,29 @@ import {renderAdcnMemory} from './adcn.js';
 import {normalizeSessionBreaks,ZONES,SESSIONS,SESSION_FEATURE} from '../../overlays/session_breaks/preferences.js';
 import {normalizeCandleStyle} from './candle_style.js';
 import {ChartPreferences} from './chart_preferences.js';
+import {AccountPreferenceStorage} from './account_preferences.js';
 export const name = "settings";
-let preferences,scope='';
+let preferences,accountStorage,saveStatus,saveSequence=0,saveFailed=false,scope='';
+export function rememberedChart(){return accountStorage?.workspace();}
+function persistenceStatus(text){if(saveStatus)saveStatus.textContent=text;}
+function autoSave(work){
+    const sequence=++saveSequence;persistenceStatus('Saving settings…');
+    Promise.resolve(work).then(()=>{if(sequence===saveSequence)persistenceStatus(saveFailed?'Settings not saved — retry with Save these settings.':accountStorage?.loadError?'Saved settings could not be loaded — reopen the chart to retry.':'Settings saved');},()=>{
+        saveFailed=true;persistenceStatus('Settings not saved — retry with Save these settings.');
+    });
+}
+function persistChart(){
+    const {symbol,timeframe}=window.DataCache;if(!symbol||!timeframe)return;
+    autoSave(preferences.write(symbol,timeframe,validated(saved),'chart'));
+}
 function restoreChart(){
     const {symbol,timeframe}=window.DataCache;
     if(!symbol||!timeframe)return;
     const next=JSON.stringify([symbol,timeframe]);if(next===scope)return;scope=next;
     if(dialog?.open)dialog.close();
     saved=validated(preferences.read(symbol,timeframe));apply();
+    autoSave(accountStorage.remember(symbol,timeframe));
 }
-const STORAGE = "tradingbot.chart-settings.v1";
 const PERIODS = [7, 25, 50, 100, 200, 300];
 const defaults = { candles: true, markers: true, ema: true };
 let saved = { ...defaults }, draft, dialog, content, sidebar, tabs;
@@ -69,6 +82,7 @@ function apply() {
 function changeDisplayedFeature(feature,action){
     const next=changeFeature(saved,feature,action);
     saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));
+    persistChart();
     requestAnimationFrame(()=>{
         const row=[...document.querySelectorAll('.feature-legend-row,.indicator-pane-header')].find(node=>node.dataset.feature===feature);
         (row?.querySelector('[data-feature-toggle]')||document.querySelector('#feature-legend button'))?.focus();
@@ -495,16 +509,17 @@ async function loadRegistry() {
 
 export async function mount() {
     await admin.load();
-    try {
-        const raw = localStorage.getItem(STORAGE);
-        // Preserve server display defaults until the user saves preferences.
-        saved = raw ? validated(JSON.parse(raw)) : validated({
+    // An unowned legacy v1 key must not become every account's defaults.
+    saved = validated({
             outputs: migrateStyles(), candles: window.Composer.config.display?.candles !== false,
             markers: window.Composer.config.display?.markers !== false,
             ema: window.Composer.config.display?.ema50 !== false,
         });
-    } catch { saved = validated(defaults); }
-    preferences=new ChartPreferences(localStorage,window.AppSession.username,saved);
+    saveStatus=el('span','',document.getElementById('toolbar'));saveStatus.id='chart-save-status';
+    saveStatus.setAttribute('role','status');saveStatus.style.fontSize='11px';
+    accountStorage=await new AccountPreferenceStorage(localStorage,window.AppSession.username).load();
+    preferences=new ChartPreferences(accountStorage,window.AppSession.username,saved);
+    if(accountStorage.loadError)persistenceStatus('Saved settings could not be loaded — reopen the chart to retry.');
     restoreChart();window.DataCache.subscribe(restoreChart);
     apply();
     const gear = el("button", "", document.getElementById("toolbar"));
@@ -549,22 +564,25 @@ export async function mount() {
     const applyButton=el('button','Apply',footer,'settings-apply');applyButton.title='Apply to this chart without saving';
     const save=el('button','Save these settings',footer,'settings-save');
     saveScope.title='Specific coin + timeframe settings override coin settings, which override defaults.';
-    function commitDraft(persist){
+    async function commitDraft(persist){
         const average=draft.outputs.volume_ma;
         if(average.source==='chart'&&(!Number.isInteger(average.period)||average.period<1||average.period>500)){message.textContent='Volume average period must be a whole number from 1 to 500.';return;}
         if (!(draft.rsiLevels.lower>=0 && draft.rsiLevels.upper<=100 && draft.rsiLevels.lower<draft.rsiLevels.upper)) {
             message.textContent='RSI levels must be between 0 and 100, with lower below upper.';return;
         }
         const next=validated(draft);
-        if(persist)try{preferences.write(window.DataCache.symbol,window.DataCache.timeframe,next,saveScope.value);}
-        catch{message.textContent='Could not save preferences in this browser.';return;}
+        const {symbol,timeframe}=window.DataCache;
+        if(persist)try{save.disabled=true;message.textContent='Saving settings…';await preferences.write(symbol,timeframe,next,saveScope.value);saveFailed=false;persistenceStatus('Settings saved');}
+        catch{message.textContent='Could not save account settings. Please retry.';return;}
+        finally{save.disabled=false;}
+        if(symbol!==window.DataCache.symbol||timeframe!==window.DataCache.timeframe)return;
         saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));dialog.close();
     }
     applyButton.onclick=()=>commitDraft(false);save.onclick=()=>commitDraft(true);
     const inherit=el('button','Remove saved settings',footer);inherit.title='Remove the selected saved scope and load inherited settings';
-    inherit.onclick=()=>{
-        try{preferences.remove(window.DataCache.symbol,window.DataCache.timeframe,saveScope.value);}
-        catch{message.textContent='Could not remove saved settings in this browser.';return;}
+    inherit.onclick=async()=>{
+        try{await preferences.remove(window.DataCache.symbol,window.DataCache.timeframe,saveScope.value);}
+        catch{message.textContent='Could not remove account settings. Please retry.';return;}
         scope='';restoreChart();window.dispatchEvent(new Event('chart-settings-change'));
     };
     gear.onclick = () => {
@@ -585,14 +603,17 @@ export async function mount() {
         for(const [key] of feature.outputs)saved.outputs[key].visible=event.detail.visible===true;
         delete saved.hiddenFeatures[event.detail.feature];
         apply();window.dispatchEvent(new Event('chart-settings-change'));
+        persistChart();
     });
     window.addEventListener("hud-size-change", event => {
         saved.hud = normalizeHud({...saved.hud,size:event.detail});
         apply();
+        persistChart();
     });
     window.addEventListener("hud-visibility-change", event => {
         saved.hud.visible = event.detail === true;
         apply(); window.dispatchEvent(new Event("chart-settings-change"));
+        persistChart();
     });
     window.addEventListener("open-hud-settings", () => {section="hud";item="Comparison";gear.click();});
     dialog.addEventListener("close", () => gear.focus());

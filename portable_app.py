@@ -67,7 +67,7 @@ def import_legacy(source,target):
 def import_accounts(source,folder):
     """Explicit private backend-to-backend transfer; never part of app binaries."""
     source=Path(source).expanduser().resolve();target=folder/'accounts';target.mkdir(parents=True,exist_ok=True,mode=0o700)
-    for name in ('users.json','alerts.sqlite3','drawings.sqlite3'):
+    for name in ('users.json','alerts.sqlite3','drawings.sqlite3','chart_preferences.sqlite3'):
         src=source/name;dest=target/name
         if not src.is_file():continue
         if dest.exists():raise ValueError('Account destination is not empty')

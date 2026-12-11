@@ -32,7 +32,7 @@ def sources(project):
     if not storage.is_dir():raise ValueError('Original project folder is missing its Storage directory')
     items=[(storage/name,target) for name,target in LAYOUT.items() if (storage/name).is_file()]
     accounts=Path.home()/'.tradingbot'
-    items.extend((accounts/name,'accounts/'+name) for name in ('alerts.sqlite3','drawings.sqlite3') if (accounts/name).is_file())
+    items.extend((accounts/name,'accounts/'+name) for name in ('alerts.sqlite3','drawings.sqlite3','chart_preferences.sqlite3') if (accounts/name).is_file())
     paper=Path.home()/'.tradingindicator/paper-bot.sqlite3'
     if paper.is_file():items.append((paper,'accounts/paper-bot.sqlite3'))
     return items

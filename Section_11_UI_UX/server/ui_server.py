@@ -121,7 +121,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            limit=3*1024*1024 if parsed.path=='/api/alerts/sounds' else 16384
+            limit=3*1024*1024 if parsed.path=='/api/alerts/sounds' else 128*1024 if parsed.path=='/api/chart_preferences' else 16384
             if not 0 <= length <= limit:
                 raise ValueError()
         except ValueError:

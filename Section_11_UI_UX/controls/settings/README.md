@@ -2,7 +2,8 @@
 
 The top-right gear opens one modal with top-level tabs, category navigation on
 its left, and the selected category's controls on its right. Escape or Cancel
-discards edits; Apply stores chart preferences in this browser. Tabs support
+discards edits; Apply previews without saving. Save these settings persists the selected
+account/coin/timeframe scope on the server. Tabs support
 arrow keys, Home and End. The native dialog traps focus and restores it on close.
 
 Connected controls:
@@ -12,8 +13,9 @@ Connected controls:
   solid/dotted/dashed style per output. Values come from the existing combined bar stream.
 
 Settings apply through Composer and the existing render coordinator, preserving
-market selection, cached history and viewport. Preferences use the versioned
-`tradingbot.chart-settings.v1` localStorage key. They do not modify calculations.
+market selection, cached history and viewport. Preferences use account-owned `accounts/chart_preferences.sqlite3` records;
+existing account-scoped v2 browser saves migrate once. Feature legend actions
+automatically save an exact chart override. They do not modify calculations.
 
 Features have Display and Style submenus. `feature_styles.js` declares each
 output's identity, default color and presentation (line or histogram). The same

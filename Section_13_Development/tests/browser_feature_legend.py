@@ -19,7 +19,7 @@ async def exercise(base,library):
             const outputs=migrateStyles();for(const output of Object.values(outputs))output.visible=false;
             for(const key of ['ema7','ema50','wma50','rsi','bull_fvg_zones'])outputs[key].visible=true;
             outputs.rsi.color='#123abc';
-            localStorage.setItem('tradingbot.chart-settings.v1',JSON.stringify({outputs,ema:true,markers:true}));
+            const response=await fetch('/api/chart_preferences',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope:'chart',symbol:'BTCUSDT',timeframe:'15m',value:{outputs,ema:true,markers:true}})});if(!response.ok)throw new Error('Preference fixture save failed');
         }''')
         await page.reload();await sign_in(page,'user')
         try:
@@ -63,6 +63,7 @@ async def exercise(base,library):
         await pane.get_by_role('button',name='Show RSI on chart',exact=True).wait_for()
         await page.get_by_role('button',name='Open settings',exact=True).click()
         await page.locator('.settings-save').click()
+        await page.locator('#settings-dialog').wait_for(state='hidden')
         await page.reload();await sign_in(page,'user')
         try:
             await page.wait_for_function('window.Composer?.mounted && DataCache.bars.length>=2000 && !DataCache._olderPromise')
@@ -108,9 +109,9 @@ async def exercise(base,library):
         assert await legend.locator('[data-feature="RSI"]').count()==0
         assert not errors,errors
         touch=await browser.new_page(viewport={'width':420,'height':850},is_mobile=True,has_touch=True)
-        await touch.add_init_script("localStorage.setItem('tradingbot.chart-settings.v1',JSON.stringify({outputs:{rsi:{visible:true}}}))")
+        await touch.add_init_script("localStorage.setItem('tradingbot.chart-settings.v2:'+JSON.stringify(['admin','BTCUSDT','15m']),JSON.stringify({outputs:{rsi:{visible:true}}}))")
         await touch.route('https://unpkg.com/**',lambda route:route.fulfill(path=str(library),content_type='application/javascript'))
-        await touch.goto(base);await sign_in(touch,'user')
+        await touch.goto(base);await sign_in(touch,'admin')
         await touch.wait_for_function('window.Composer?.mounted && DataCache.bars.length>=2000 && !DataCache._olderPromise')
         assert await touch.evaluate("matchMedia('(hover:none)').matches")
         assert await touch.locator('#feature-legend').evaluate('node=>getComputedStyle(node).opacity')=='1'

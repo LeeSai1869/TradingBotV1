@@ -1,4 +1,4 @@
-// Browser-local named scopes. Existing v2 chart saves remain readable.
+// Account-owned named scopes. Existing v2 chart saves remain readable.
 export class ChartPreferences {
     constructor(storage,account,baseline){this.storage=storage;this.account=account;this.baseline=structuredClone(baseline);}
     key(symbol,timeframe){return 'tradingbot.chart-settings.v2:'+JSON.stringify([this.account,symbol,timeframe]);}
@@ -15,7 +15,7 @@ export class ChartPreferences {
         return scope==='default'?[null,null]:scope==='coin'?[symbol,null]:[symbol,timeframe];
     }
     write(symbol,timeframe,value,scope='chart'){
-        this.storage.setItem(this.key(...this.address(symbol,timeframe,scope)),JSON.stringify(value));
+        return this.storage.setItem(this.key(...this.address(symbol,timeframe,scope)),JSON.stringify(value));
     }
-    remove(symbol,timeframe,scope='chart'){this.storage.removeItem(this.key(...this.address(symbol,timeframe,scope)));}
+    remove(symbol,timeframe,scope='chart'){return this.storage.removeItem(this.key(...this.address(symbol,timeframe,scope)));}
 }

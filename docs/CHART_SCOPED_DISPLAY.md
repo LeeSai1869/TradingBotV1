@@ -1,23 +1,28 @@
 # Chart display preferences and session separators
 
-Display settings are browser-local and account-scoped. The explicit Save these
-settings button offers: this coin + timeframe, this coin (all timeframes), or
-default (unsaved charts). Loading resolves an exact coin/timeframe save first,
-then a coin save, then the account default, then the old v1 migration baseline.
-Existing v2 chart saves remain valid. Remove saved settings deletes only the
-selected scope and reveals the inherited settings. It does not delete drawings,
-alerts, accounts or market data.
+Display settings are stored per signed-in account in the profile's
+`accounts/chart_preferences.sqlite3`. Browser storage is a cache and a one-time
+migration source for that account's existing v2 saves. An unowned legacy v1
+browser key is retained but never assigned as another user's defaults.
 
-Apply changes the current view without writing saved preferences. Feature legend
-hide/show/remove and HUD changes also affect the current view; open Settings and
-save explicitly to keep those choices. Unsaved changes are discarded on changing
-the chart identity or reloading. A settings draft closes on an identity change so
-it cannot accidentally save to another coin/timeframe.
+The explicit Save these settings button offers this coin + timeframe, this coin
+(all timeframes), or default (unsaved charts). Loading resolves exact chart,
+then coin, then account default, then application defaults. Remove saved settings
+removes only that selected scope. Save waits for server confirmation; failures
+remain visible. Apply intentionally previews without saving; Cancel discards the
+draft. A chart switch closes a draft so it cannot save to a different chart.
 
-Feature visibility, output colors/styles, candle styling, RSI levels, HUD and
-session lines use this hierarchy. Backend account, alert and download policies
-retain their existing ownership. Preferences are not yet exported with the
-database or synchronized between devices.
+On-chart feature hide/show/remove and HUD display/resize changes automatically
+save an exact chart override. A successful automatic save is shown in the toolbar.
+Last selected coin/timeframe also restores for the same account. Explicit alert
+links take precedence over that last-chart selection. These display records do
+not change calculation formulas, download policy, alerts or drawings. They survive
+app/browser restarts and another browser using the same backend account. Different
+laptops with independent data profiles do not automatically synchronize.
+
+Fresh-browser-context tests verify account/coin/timeframe isolation, automatic
+feature hide/remove persistence and last-chart restoration. API tests verify
+SQLite persistence, authenticated ownership, origin checks and validation.
 
 Sessions & Daily Separator appears in the on-chart feature legend whenever a
 separator is enabled, and remains listed while hidden. Its settings button opens
