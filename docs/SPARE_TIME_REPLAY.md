@@ -1,13 +1,15 @@
 # Live-first spare-time feature replay
 
-Intel installer 0.6.3 keeps normal download, recent-feature, classification and
+Intel installer 0.6.4 keeps normal download, recent-feature, classification and
 decision turns first. After a normal cycle, the same runner refills otherwise
 spare time with chronological feature replay rather than immediately polling
 again. It uses the existing persisted pair rotation and checkpoint transactions.
 
 Each refill lasts up to ten seconds before returning to the full pipeline.
-Before each batch it checks recent feature work; any live progress yields to
-the full pipeline immediately. Batches use the configured feature row limit and
+Before each historical batch it services recent feature work. Recent recovery
+continues in batches of up to half a second until no recent work advances, then
+history uses the remaining refill. Both counters are logged; neither path can
+extend the ten-second cooperative refill deadline. Batches use the configured feature row limit and
 at most one second of the configured feature time budget. The final batch is
 shortened before the earliest active candle close, with a one-second margin.
 The first two seconds after a close are reserved for normal ingestion.

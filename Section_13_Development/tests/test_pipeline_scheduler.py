@@ -19,14 +19,27 @@ class PipelineScheduling(TestCase):
         self.assertEqual(rows,200)
         self.assertEqual(self.mods[p.FEATURES].maintain_recent.call_count,10)
 
-    def test_idle_replay_yields_to_live_work_and_stops_when_no_progress(self):
-        self.mods[p.FEATURES].maintain_recent.return_value=1
-        self.mods[p.FEATURES].maintain_recent.side_effect=None
-        self.assertEqual(self.runner.replay_idle(wall=lambda:100.),0)
+    def test_idle_replay_drains_continuous_recent_work_before_history(self):
+        elapsed=[0.]
+        def recent(*args,**kwargs):
+            elapsed[0]+=kwargs['time_budget']
+            return 1
+        self.mods[p.FEATURES].maintain_recent.side_effect=recent
+        self.assertEqual(self.runner.replay_idle(clock=lambda:elapsed[0],wall=lambda:100.),20)
         self.mods[p.FEATURES].maintenance.assert_not_called()
-        self.mods[p.FEATURES].maintain_recent.return_value=0
+
+    def test_idle_replay_stops_when_neither_recent_nor_history_progresses(self):
         self.assertEqual(self.runner.replay_idle(wall=lambda:100.),0)
         self.assertEqual(self.mods[p.FEATURES].maintenance.call_count,1)
+
+    def test_idle_replay_moves_from_recent_recovery_to_history(self):
+        recent=self.mods[p.FEATURES].maintain_recent
+        recent.side_effect=[4,3,0]
+        self.mods[p.FEATURES].maintenance.return_value=0
+        self.mods[p.FEATURES].maintenance.side_effect=None
+        self.assertEqual(self.runner.replay_idle(wall=lambda:100.),7)
+        self.assertEqual(recent.call_count,3)
+        self.mods[p.FEATURES].maintenance.assert_called_once()
 
     def test_idle_replay_respects_close_boundary_and_shutdown(self):
         self.assertEqual(self.runner.replay_idle(wall=lambda:300.),0)

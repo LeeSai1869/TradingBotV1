@@ -227,11 +227,14 @@ class PipelineScheduler:
         allowance=min(10.,period-now%period-1.)
         if allowance<=0:return 0
         deadline=clock()+allowance
-        runtime=feature_runtime.read();features=self.modules[FEATURES];total=0
+        runtime=feature_runtime.read();features=self.modules[FEATURES];total=0;recent_total=0
         while not stopped() and clock()<deadline:
-            # Any live progress yields immediately to the full pipeline, including
-            # decisions and classifications. Historical replay cannot consume it.
-            if features.maintain_recent(existing,intervals,time_budget=.1):break
+            # Drain recent feature work within the refill instead of exiting on
+            # its first batch. Otherwise continuous recovery suppresses all idle
+            # replay while the normal pipeline repeatedly pays setup/commit cost.
+            recent=features.maintain_recent(existing,intervals,time_budget=min(.5,deadline-clock()))
+            recent_total+=recent
+            if recent:continue
             remaining=deadline-clock()
             if remaining<=0 or stopped():break
             count=features.maintenance(existing,intervals,
@@ -239,8 +242,9 @@ class PipelineScheduler:
                 rotation=self.state)
             total+=count
             if not count:break  # No useful work: keep the normal idle poll.
-        if total:print(f'[pipeline] spare-time replay: +{total} feature packets; yielding to live pipeline',flush=True)
-        return total
+        if total or recent_total:
+            print(f'[pipeline] spare-time replay: recent_recovery={recent_total}, historical_replay={total}; yielding to live pipeline',flush=True)
+        return total+recent_total
 
     def initialize(self,intervals,rows):
         if not self.new or not intervals:return
