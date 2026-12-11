@@ -18,7 +18,7 @@ if [ ! -e "$cache" ]; then
         https://github.com/LeeSai1869/TradingBotV1.git "$cache"
 else
     git -C "$cache" -c http.version=HTTP/1.1 fetch --depth 1 origin \
-        refs/heads/dist/intel-macos-preview:refs/remotes/origin/dist/intel-macos-preview
+        +refs/heads/dist/intel-macos-preview:refs/remotes/origin/dist/intel-macos-preview
 fi
 release=$(git -C "$cache" rev-parse refs/remotes/origin/dist/intel-macos-preview)
 staging=$(mktemp -d /tmp/tradingindicator-update.XXXXXX)

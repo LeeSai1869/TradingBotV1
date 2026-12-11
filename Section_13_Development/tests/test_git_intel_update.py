@@ -13,9 +13,10 @@ SCRIPT=ROOT/'Section_14_Operations/updates/update-intel.command'
 
 
 class GitIntelUpdate(unittest.TestCase):
-    def check_release(self, **changes):
+    def check_release(self, existing_cache=False, **changes):
         with tempfile.TemporaryDirectory() as folder:
             base=Path(folder);bin=base/'bin';bin.mkdir()
+            if existing_cache:(base/'Library/Caches/TradingIndicator-Distribution').mkdir(parents=True)
             version,source=(SCRIPT.parent/'intel-release.txt').read_text().split()
             metadata={'version':version,'architecture':'x86_64','data_included':False,
                       'sha256':hashlib.sha256(b'installer fixture').hexdigest(),
@@ -28,6 +29,9 @@ class GitIntelUpdate(unittest.TestCase):
                 'git':'''import os,sys,pathlib
 a=sys.argv[1:]
 if 'clone' in a:pathlib.Path(a[-1]).mkdir(parents=True)
+elif 'fetch' in a:
+ if '+refs/heads/dist/intel-macos-preview:refs/remotes/origin/dist/intel-macos-preview' not in a:
+  print('non-fast-forward',file=sys.stderr);sys.exit(1)
 elif 'rev-parse' in a:print('a'*40)
 elif 'show' in a:
  if a[-1].endswith('.json'):print(pathlib.Path(os.environ['FIXTURE'],'metadata.json').read_text())
@@ -48,6 +52,11 @@ print(str(v).lower() if isinstance(v,bool) else v)
 
     def test_verified_release_passes_without_installing(self):
         result=self.check_release();self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('Verified Intel update',result.stdout)
+
+    def test_existing_shallow_distribution_cache_can_refresh(self):
+        result=self.check_release(existing_cache=True)
+        self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('Verified Intel update',result.stdout)
 
     def test_old_distribution_cannot_install(self):
