@@ -517,7 +517,8 @@ export async function mount() {
         });
     saveStatus=el('span','',document.getElementById('toolbar'));saveStatus.id='chart-save-status';
     saveStatus.setAttribute('role','status');saveStatus.style.fontSize='11px';
-    accountStorage=await new AccountPreferenceStorage(localStorage,window.AppSession.username).load();
+    let browserStorage=null;try{browserStorage=window.localStorage;}catch{}
+    accountStorage=await new AccountPreferenceStorage(browserStorage,window.AppSession.username).load();
     preferences=new ChartPreferences(accountStorage,window.AppSession.username,saved);
     if(accountStorage.loadError)persistenceStatus('Saved settings could not be loaded — reopen the chart to retry.');
     restoreChart();window.DataCache.subscribe(restoreChart);

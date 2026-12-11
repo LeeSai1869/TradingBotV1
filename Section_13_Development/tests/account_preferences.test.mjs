@@ -27,6 +27,13 @@ test('fresh browser contexts restore account scopes, workspace and feature remov
  const bob=await new AccountPreferenceStorage(memory(),'bob',api.request('bob')).load();
  assert.equal(new ChartPreferences(bob,'bob',{ema:true}).read('BTCUSDT','15m').ema,true);
 });
+test('account persistence works even when browser storage is unavailable',async()=>{
+ const api=server(),store=await new AccountPreferenceStorage(null,'alice',api.request('alice')).load();
+ await new ChartPreferences(store,'alice',{}).write('BTCUSDT','15m',{ema:false});
+ const restored=await new AccountPreferenceStorage(null,'alice',api.request('alice')).load();
+ assert.equal(new ChartPreferences(restored,'alice',{}).read('BTCUSDT','15m').ema,false);
+ assert.equal(restored.loadError,null);
+});
 test('migration imports only this account and keeps existing server saves stronger',async()=>{
  const api=server(),local=memory();
  const a=new ChartPreferences(local,'alice',{}),b=new ChartPreferences(local,'bob',{});
