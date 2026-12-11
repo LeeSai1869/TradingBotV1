@@ -10,8 +10,9 @@ async def exercise(base,library):
     async with async_playwright() as p:
         browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
         errors=[]
-        async def open_account(username):
+        async def open_account(username,blocked_storage=False):
             context=await browser.new_context(viewport={'width':1800,'height':1100})
+            if blocked_storage:await context.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Storage disabled','SecurityError')}})")
             page=await context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
             await page.route('https://unpkg.com/**',lambda route:route.fulfill(path=str(library),content_type='application/javascript'))
             await page.goto(base);await sign_in(page,username)
@@ -44,9 +45,11 @@ async def exercise(base,library):
         other,admin=await open_account('admin')
         assert await admin.evaluate('[DataCache.symbol,DataCache.timeframe]')==['BTCUSDT','15m']
         assert await admin.evaluate('Composer.config.ema.periods.length')>0
+        blocked,limited=await open_account('user',blocked_storage=True)
+        assert await limited.evaluate('Composer.config.ema.periods.length')==0
         assert not errors,errors
-        await other.close();await context.close();await browser.close()
-        print('PASS account-backed hide/remove survives fresh browser contexts; users, coins and timeframes stay isolated; last chart restores',flush=True)
+        await blocked.close();await other.close();await context.close();await browser.close()
+        print('PASS account-backed hide/remove survives fresh browser contexts; users, coins and timeframes stay isolated; last chart restores; blocked browser storage still works',flush=True)
 
 
 if __name__=='__main__':run(Path(sys.argv[1]).resolve(),exercise)
