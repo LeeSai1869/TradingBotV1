@@ -1,4 +1,4 @@
-import {desktopPermission,requestDesktopPermission,sendDesktopNotification} from './desktop_notifications.js';
+import {desktopPermission,requestDesktopPermission,sendDesktopNotification,testDesktopNotification} from './desktop_notifications.js';
 // Alert configuration is per account; evaluation happens in the local backend.
 import {notificationCard,notificationView,TOAST_LIFETIME_MS} from '../../web_root/notification_view.js';
 import {formatValue} from '../../web_root/value_format.js';
@@ -355,6 +355,7 @@ export async function renderNotificationSettings(parent){
     const feedback=deliveryState(parent);status=feedback;
     el('p','Choose which events notify you. Sound choices are in Settings → Sounds. Changes save immediately.',parent,'settings-note');
     const allow=el('button','Allow desktop notifications',parent);
+    const test=el('button','Test desktop notification',parent);test.onclick=async()=>{test.disabled=true;try{await testDesktopNotification();feedback.textContent='Test accepted. macOS Focus and notification settings control its display.';}catch(error){feedback.textContent=String(error.message||error);}finally{test.disabled=false;}};
     let desktopToggle;
     allow.onclick=async()=>{allow.disabled=true;try{
         await allowDesktopNotifications();await saveSignalPreferences({notify:true});

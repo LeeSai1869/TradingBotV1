@@ -68,6 +68,7 @@ def main():
     revision=run(['git','-C',root,'rev-parse','HEAD'],capture_output=True).stdout.strip()
     print(f"Verified {len(files)} code/assets files for {manifest['version']}. Runtime and databases are retained.",flush=True)
     if args.check:return 0
+    run([sys.executable,root/'Section_14_Operations/notifications/setup_notifications.py','--desktop'])
     run(['sudo','-v'])
     service=f'gui/{os.getuid()}/com.tradingindicator.portable'
     agent=home/'Library/LaunchAgents/com.tradingindicator.portable.plist'

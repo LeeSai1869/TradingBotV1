@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlparse,unquote
 import posixpath
 
-from . import routes,mobile_push,public_access,android_push
+from . import routes,mobile_push,public_access,android_push,desktop_native
 
 HERE = Path(__file__).resolve().parent          # Section_11_UI_UX/server/
 SECTION_11 = HERE.parent                        # Section_11_UI_UX/
@@ -168,6 +168,7 @@ def main():
     stop_alerts = routes.alert_routes.alerts.start()
     stop_push=mobile_push.start()
     stop_android=android_push.start()
+    stop_desktop=desktop_native.start()
     print(f"chart server on http://localhost:{PORT}/")
     print(f"root:  {SECTION_11}")
     print(f"web:   {WEB_ROOT}")
@@ -179,6 +180,7 @@ def main():
         stop_alerts.set()
         stop_push.set()
         stop_android.set()
+        stop_desktop.set()
         server.server_close()
 
 

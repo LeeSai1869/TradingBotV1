@@ -9,7 +9,7 @@ on:
       target:
         description: Native build target
         type: choice
-        options: [all, intel-macos]
+        options: [all, intel-macos, intel-notifications]
         default: all
       source_run_id:
         description: Existing verified installer run to publish (leave empty for a native build)
@@ -19,7 +19,7 @@ on:
         default: ''
 jobs:
   build:
-    if: inputs.source_run_id == ''
+    if: inputs.source_run_id == '' && inputs.target != 'intel-notifications'
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +84,44 @@ jobs:
         with:
           name: TradingIndicator-${{ runner.os }}-${{ runner.arch }}
           path: dist/*.tar.gz
+
+  notification-helper:
+    if: inputs.target == 'intel-notifications'
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.4"
+      - run: python Section_14_Operations/notifications/setup_notifications.py --desktop
+      - name: Verify native status and invalid-input rejection (no alerts sent)
+        run: |
+          python - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          helper=Path.home()/'Library/Application Support/TradingIndicator/Notifications.app/Contents/MacOS/NotificationHelper'
+          result=subprocess.run([str(helper),'--status'],capture_output=True,text=True,timeout=20,check=True)
+          status=json.loads(result.stdout)
+          assert status['protocol']==1 and status['permission'] in ('default','denied','granted'),status
+          invalid=subprocess.run([str(helper),'--deliver'],input='{}',capture_output=True,text=True,timeout=20)
+          assert invalid.returncode and json.loads(invalid.stdout)['error']=='Invalid local notification payload'
+          print('Native status and input validation passed; no notifications requested or sent.')
+          PY
+      - name: Archive tested helper
+        run: |
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          source=Path('Section_14_Operations/notifications/NotificationHelper.swift')
+          base=Path.home()/'Library/Application Support/TradingIndicator'
+          Path('dist').mkdir(exist_ok=True)
+          archive=Path(shutil.make_archive('dist/Notifications-Intel','zip',base,'Notifications.app'))
+          Path('dist/Notifications-Intel.json').write_text(json.dumps(dict(architecture='x86_64',source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),sha256=hashlib.sha256(archive.read_bytes()).hexdigest())))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-notifications-intel
+          path: dist/Notifications-Intel.*
 
   publish-distribution:
     if: inputs.source_run_id != '' && inputs.expected_source != ''

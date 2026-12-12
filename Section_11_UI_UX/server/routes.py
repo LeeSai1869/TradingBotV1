@@ -8,7 +8,7 @@ from urllib.parse import urlparse, parse_qs
 from Section_1_Global_Core.memory_storage.Storage import db
 from Section_1_Global_Core import data_policy
 
-from . import queries, hud, drawing_routes, volume_profile, liquidity, price_change, local_workspaces, chart_preference_routes
+from . import queries, hud, drawing_routes, volume_profile, liquidity, price_change, local_workspaces, chart_preference_routes, desktop_native
 from . import live_candle, admin_routes, alert_routes, mobile_routes, event_routes
 from .settings_catalog import read_coin_catalog
 
@@ -49,6 +49,9 @@ def _sr_frame(symbol,interval):
 
 
 def handle_get(path, raw_qs, server):
+    if server is not None:
+        code,value=desktop_native.handle_get(path,server)
+        if code is not None:return code,value
     status,payload=chart_preference_routes.handle_get(path,raw_qs,server)
     if status is not None:return status,payload
     if path == '/api/range_volume_profile':
@@ -308,6 +311,8 @@ def handle_get(path, raw_qs, server):
 
 
 def handle_post(path, body, server):
+    code,value=desktop_native.handle_post(path,body,server)
+    if code is not None:return code,value
     status,payload=chart_preference_routes.handle_post(path,body,server)
     if status is not None:return status,payload
     status,payload=local_workspaces.handle_post(path,body,server)
