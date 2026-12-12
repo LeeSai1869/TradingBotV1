@@ -31,6 +31,7 @@ function restoreChart(){
     const next=JSON.stringify([symbol,timeframe]);if(next===scope)return;scope=next;
     if(dialog?.open)dialog.close();
     saved=validated(preferences.read(symbol,timeframe));apply();
+    window.dispatchEvent(new Event('chart-settings-change'));
     autoSave(accountStorage.remember(symbol,timeframe));
 }
 const PERIODS = [7, 25, 50, 100, 200, 300];

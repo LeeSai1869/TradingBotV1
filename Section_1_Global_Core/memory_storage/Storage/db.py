@@ -253,7 +253,7 @@ def read_chart_prices(symbol, interval, limit):
     ]
 
 
-def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False,resolve_emas=False):
+def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False,resolve_emas=False,include_analysis=True):
     """One combined record per stored candle, with an exclusive older cursor.
 
     Keep the selected kline keys authoritative even while the ingestion
@@ -297,6 +297,10 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     if resolve_emas:
         from . import ema_reads
         ema_reads.overlay(symbol,interval,bars,blocking=resolve_emas!='background')
+    if not include_analysis:
+        return {"bars":bars[-limit:],"next_before":bars[-limit]['open_time'] if has_more else None,
+                "history_pending":cursor is not None,"analysis_pending":True,
+                "read_timings":{k:round(v,1) for k,v in dict(candles_ms=candles_ms,features_ms=features_ms,decisions_ms=decisions_ms,analysis_ms=0).items()}}
     analysis_started=time.monotonic()
     # Two predecessor rows seed the same Section 8 gate at page boundaries.
     # This is a bounded read-only projection; it does not backfill ADCN memory.

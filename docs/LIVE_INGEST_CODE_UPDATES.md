@@ -72,3 +72,25 @@ times; stored-page timings separate candles, features, decisions and analysis.
 These timings diagnose the actual Intel data path; disposable fixture tests do
 not establish a latency guarantee on the user's database. Missing/replaying
 feature rows remain unavailable rather than being manufactured by the UI.
+
+## Restored HUD and analysis delivery (code 0.6.8)
+
+Restoring a saved chart now publishes the settings-change event that the HUD
+needs to update its DOM visibility. Previously the saved HUD value was restored
+in Composer but its visible element could remain at the startup default. The
+fresh-account-context browser regression now checks hiding the HUD, restarting,
+and isolation from a different user.
+
+The initial stored-feature response also defers decision/confidence/opportunity
+reconstruction to `/api/chart_analysis`. That endpoint runs the unchanged
+canonical analysis and returns its outputs separately. Epoch, chart-generation
+and candle-value checks prevent stale results from replacing a different chart.
+A new render revision ensures the arriving analysis actually redraws markers.
+Historical paging and regular live stored-edge polls retain their full analysis.
+
+Opening the existing Strategy Analyzer also checks retained research archive and
+source report `configs`/`strategy_configs` folders. It validates definitions with
+the existing analyzer, adds missing content-addressed saves, and logs discovery
+counts. Originals and existing saves are retained; finding a transferred copy is
+required—this cannot recreate a strategy whose only copy was not transferred.
+Recovery never selects a strategy for execution or starts the paper worker.

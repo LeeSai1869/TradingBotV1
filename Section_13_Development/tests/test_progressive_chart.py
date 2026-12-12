@@ -26,4 +26,17 @@ class ProgressiveChart(TestCase):
         frame.assert_called_once();self.assertIn('current',value['fvg_frames'])
         self.assertNotIn('feature_progress',value)
 
+class StoredFeaturesFirst(TestCase):
+    def test_deferred_analysis_skips_reconstruction_but_returns_stored_values(self):
+        from Section_13_Development.tests.test_chart_gateway import ChartGatewayTests
+        from Section_1_Global_Core.memory_storage.Storage import db
+        fixture=ChartGatewayTests();fixture.setUp()
+        try:
+            with patch('Section_1_Global_Core.analysis.annotate',side_effect=AssertionError('must not block stored indicators')):
+                page=db.read_state_page('BTCUSDT','1m',2,include_analysis=False)
+            self.assertTrue(page['analysis_pending']);self.assertEqual(len(page['bars']),2)
+            self.assertEqual(page['read_timings']['analysis_ms'],0)
+        finally:fixture.doCleanups()
+
+
 if __name__=='__main__':main()

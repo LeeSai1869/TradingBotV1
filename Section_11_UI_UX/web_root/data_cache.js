@@ -135,7 +135,7 @@ const DataCache = {
         if(costs){qs.set('fee_bps',String(costs.feeBps??4));qs.set('slippage_bps',String(costs.slippageBps??2));}
         if(before===null&&after===null&&['liquidity_bids','liquidity_asks','liquidity_heatmap'].some(k=>window.Composer?.config.featureStyles?.[k]?.visible))qs.set('liquidity','1');
         if(before===null&&after===null && Object.entries(window.Composer?.config.featureStyles||{}).some(([k,v])=>k.startsWith('vp_')&&v.visible))qs.set('volume_profile','1');
-        if(progressive && before===null && after===null)qs.set('defer_overlays','1');
+        if(progressive && before===null && after===null){qs.set('defer_overlays','1');qs.set('defer_analysis','1');}
         if(after!==null)qs.set("after",String(after));
         if (before !== null) qs.set("before", before);
         else if (after === null && this.liveEnabled && includeLive) qs.set("live", "1");
@@ -154,6 +154,7 @@ const DataCache = {
                 if (!response.ok) throw new Error(packet.error || `Stored bars: HTTP ${response.status}`);
                 this._validatePacket(packet,symbol,timeframe);
                 if(qs.has('defer_overlays'))packet.overlay_query=qs.toString();
+                if(qs.has('defer_analysis'))packet.analysis_query=qs.toString();
                 return packet;
             } catch (error) {
                 if(generation!==this._reloadGeneration)throw error;
@@ -200,6 +201,27 @@ const DataCache = {
             Math.floor((range.from + range.to) / 2) - WINDOW_BARS / 2));
         this.activeBars = this.bars.slice(start, start + WINDOW_BARS);
         this.atLiveEdge = !this.historicalMode && this.alertReference == null && range.to >= this.bars.length - 2;
+    },
+
+    async _loadAnalysis(query,generation,epoch) {
+        const qs=new URLSearchParams(query);qs.delete('defer_analysis');qs.delete('live');qs.set('defer_overlays','1');
+        const controller=new AbortController();this._requests.add(controller);
+        const timer=setTimeout(()=>controller.abort(),20000);
+        try {
+            const response=await fetch(`/api/chart_analysis?${qs}`,{cache:'no-store',signal:controller.signal});
+            if(!response.ok)throw new Error(`Chart analysis: HTTP ${response.status}`);
+            const packet=this._validatePacket(await response.json(),qs.get('symbol'),qs.get('interval'));
+            if(generation!==this._reloadGeneration || packet.storage_epoch!==epoch || this._storageEpoch!==epoch)return;
+            const current=new Map(this.bars.map(bar=>[bar.open_time,bar]));
+            for(const row of packet.bars){
+                const bar=current.get(row.open_time);
+                if(!bar || JSON.stringify(bar.client)!==JSON.stringify(row.client))continue;
+                for(const key of ['momentum','confidence','opportunity','signal_context'])bar[key]=row[key]??null;
+            }
+            this.latestBar=this.bars.at(-1)||null;this._barsVersion=(this._barsVersion||0)+1;this.emit('stored-refresh');
+        } catch(error) {
+            if(generation===this._reloadGeneration && error.name!=='AbortError')console.warn('Chart analysis will retry on the next stored refresh',error);
+        } finally {clearTimeout(timer);this._requests.delete(controller);}
     },
 
     async _loadOverlays(query,generation,epoch) {
@@ -291,6 +313,7 @@ const DataCache = {
             this.loading = false;
             this.emit(preservesView ? "history" : "reload");
             if(packet.overlay_query)void this._loadOverlays(packet.overlay_query,generation,packet.storage_epoch);
+            if(packet.analysis_query)void this._loadAnalysis(packet.analysis_query,generation,packet.storage_epoch);
             return true;
         } catch(error) {
             if(generation!==this._reloadGeneration)return false;

@@ -24,10 +24,13 @@ async def exercise(base,library):
         assert await page.locator('#toolbar #chart-save-status,#toolbar #alerts-status').count()==0
         await page.evaluate("Canvas.chart.priceScale('right').applyOptions({autoScale:false});Canvas.chart.timeScale().applyOptions({barSpacing:48})")
         # Deliberately stall optional overlays. Stored candles/EMA must still render.
-        gate=asyncio.Event();requested=asyncio.Event()
+        gate=asyncio.Event();requested=asyncio.Event();analysis_requested=asyncio.Event()
         async def delay_overlay(route):
             requested.set();await gate.wait();await route.continue_()
         await page.route('**/api/chart_overlays?**',delay_overlay)
+        async def delay_analysis(route):
+            analysis_requested.set();await gate.wait();await route.continue_()
+        await page.route('**/api/chart_analysis?**',delay_analysis)
         await page.evaluate("""() => {
             const original=DataCache._fetchPage;
             DataCache._fetchPage=function(...args){Composer.config.featureStyles.bull_fvg_zones={visible:true};return original.apply(this,args);};
@@ -39,10 +42,12 @@ async def exercise(base,library):
         assert await page.evaluate('DataCache.latestBar.open_time')==rows[-1]['open_time']
         assert await page.evaluate('Canvas.chart.timeScale().getVisibleRange().to')==rows[-1]['open_time']//1000
         await asyncio.wait_for(requested.wait(),5)
+        await asyncio.wait_for(analysis_requested.wait(),5)
         assert not gate.is_set()
         assert await page.evaluate('DataCache.latestBar.features.ema50') is not None
         gate.set()
         await page.wait_for_function('DataCache.fvgFrames.current != null')
+        await page.wait_for_function("'momentum' in DataCache.latestBar")
         # Newly appended bars must be followed, never pinned to a previous date.
         db.write_klines([dict(rows[-1],open_time=end,close_time=end+step-1)])
         await page.evaluate('DataCache.refreshStored()');await settle(page)

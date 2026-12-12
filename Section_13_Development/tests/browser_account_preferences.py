@@ -21,15 +21,20 @@ async def exercise(base,library):
             return context,page
         async def change(page,label):
             async with page.expect_response(lambda r:r.url.endswith('/api/chart_preferences') and r.request.method=='POST' and json.loads(r.request.post_data).get('scope')=='chart') as response:
-                await page.get_by_role('button',name=label,exact=True).click()
+                button=page.get_by_role('button',name=label,exact=True)
+                if label=='Show comparison HUD':await button.dispatch_event('click')
+                else:await button.click()
             assert (await response.value).status==200
         context,page=await open_account('user')
+        await change(page,'Show comparison HUD')
+        assert await page.locator('#chart-hud').is_hidden()
         await change(page,'Hide EMA on chart')
         assert await page.evaluate('Composer.config.ema.periods.length')==0
         await context.close()
         # New context has no cookies, localStorage or migration markers.
         context,page=await open_account('user')
         assert await page.evaluate('Composer.config.ema.periods.length')==0
+        assert await page.locator('#chart-hud').is_hidden()
         assert await page.get_by_role('button',name='Show EMA on chart',exact=True).count()==1
         await page.evaluate("DataCache.loadInitial('SUIUSDT','1m')");await settle(page)
         assert await page.evaluate('Composer.config.ema.periods.length')>0
@@ -45,6 +50,7 @@ async def exercise(base,library):
         other,admin=await open_account('admin')
         assert await admin.evaluate('[DataCache.symbol,DataCache.timeframe]')==['BTCUSDT','15m']
         assert await admin.evaluate('Composer.config.ema.periods.length')>0
+        assert await admin.locator('#chart-hud').is_visible()
         blocked,limited=await open_account('user',blocked_storage=True)
         assert await limited.evaluate('Composer.config.ema.periods.length')==0
         assert not errors,errors

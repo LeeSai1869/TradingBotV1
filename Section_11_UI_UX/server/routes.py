@@ -93,10 +93,11 @@ def handle_get(path, raw_qs, server):
             return 200, {"symbol": symbol, "interval": interval, "storage_epoch": epoch,
                          "bars": db.read_chart_prices(symbol, interval, 240)}
 
-    if path in ("/api/bars", "/api/chart_overlays"):
+    if path in ("/api/bars", "/api/chart_overlays", "/api/chart_analysis"):
         started=time.monotonic()
         overlays_only=path=="/api/chart_overlays"
-        defer_overlays=qs.get("defer_overlays",["0"])[0]=="1" and not overlays_only
+        analysis_only=path=="/api/chart_analysis"
+        defer_overlays=analysis_only or (qs.get("defer_overlays",["0"])[0]=="1" and not overlays_only)
         symbol = qs.get("symbol", [None])[0]
         interval = qs.get("interval", [None])[0]
         try:
@@ -138,7 +139,7 @@ def handle_get(path, raw_qs, server):
             elif after is not None:
                 stored=db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas=ema_mode)
             else:
-                stored=db.read_state_page(symbol,interval,limit,before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=ema_mode)
+                stored=db.read_state_page(symbol,interval,limit,before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=ema_mode,include_analysis=analysis_only or qs.get('defer_analysis',['0'])[0]!='1')
             packet={"symbol":symbol,"interval":interval,
                     "storage_epoch":f"{epochs.get(f'symbol:{symbol}',0)}:{epochs.get(f'interval:{interval}',0)}",**stored}
             core_ms=(time.monotonic()-started)*1000
@@ -150,7 +151,7 @@ def handle_get(path, raw_qs, server):
                     try:packet['ob_frames'][tf]=db.read_ob_frame(symbol,tf,before=end)
                     except (sqlite3.Error,OSError,ValueError,KeyError,TypeError):packet['ob_frames'][tf]={'status':'stored order-block source unavailable','bars':[],'snapshot':None}
 
-            if before is None and after is None and not overlays_only:
+            if before is None and after is None and not overlays_only and not analysis_only:
                 packet['feature_progress']=db.read_feature_progress(symbol,interval,packet['bars'][-1]['open_time'] if packet['bars'] else None,history_pending=packet.get('history_pending',False))
                 packet['feature_progress']['active']=active
             if before is None and after is None and not defer_overlays and qs.get('sr_zones',['0'])[0]=='1':
@@ -169,9 +170,13 @@ def handle_get(path, raw_qs, server):
             for bar in packet["bars"]:
                 if bar["features"] is not None:
                     bar["features"] = {key: value for key, value in bar["features"].items() if value is not None}
-        if before is None and after is None and not overlays_only and qs.get("live", ["0"])[0] == "1":
+        if before is None and after is None and not overlays_only and not analysis_only and qs.get("live", ["0"])[0] == "1":
             packet["live"] = live_candle.get_snapshot(symbol, interval) if active else {
                 "bar": None, "status": "inactive", "as_of": None, "error": None}
+        if analysis_only:
+            for bar in packet['bars']:
+                for key in list(bar):
+                    if key not in ('symbol','interval','open_time','time','client','momentum','confidence','opportunity','signal_context'):del bar[key]
         packet['timings']={'core_ms':round(core_ms,1),'total_ms':round((time.monotonic()-started)*1000,1)}
         return 200, packet
 

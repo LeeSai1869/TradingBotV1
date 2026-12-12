@@ -10,6 +10,7 @@ URL = f"http://127.0.0.1:{PORT}/"
 _ROOT = Path(__file__).resolve().parents[2]
 _lock = Lock()
 _server = None
+_recovery_checked = False
 
 
 def _running_workspace():
@@ -29,8 +30,15 @@ class StartupError(RuntimeError):
 
 
 def ensure_running():
-    global _server
+    global _server,_recovery_checked
     with _lock:
+        if not _recovery_checked:
+            from .strategy_recovery import recover
+            try:recover()
+            except OSError:
+                import logging
+                logging.exception('Could not inspect retained research strategies; existing workspace is unchanged')
+            else:_recovery_checked=True
         if _server is not None:
             return f"http://127.0.0.1:{_server.server_port}/"
         if _running_workspace():

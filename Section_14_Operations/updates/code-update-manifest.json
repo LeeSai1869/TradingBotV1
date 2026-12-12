@@ -1,5 +1,5 @@
 {
-  "version": "0.6.7",
+  "version": "0.6.8",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/index.js",
@@ -15,7 +15,7 @@
     },
     {
       "path": "Section_11_UI_UX/controls/settings/index.js",
-      "sha256": "24b925690c01db8da775978e81f82366ed982c60e8f7f8f945dbe6edbceebd9d"
+      "sha256": "112d929437b5fa97d1b0b13de91300ebdeb9ba07734c0c2d86e2698c2d4151f1"
     },
     {
       "path": "Section_11_UI_UX/server/chart_preference_routes.py",
@@ -23,7 +23,15 @@
     },
     {
       "path": "Section_11_UI_UX/server/routes.py",
-      "sha256": "93f11ee736bbd42f97e1fa6d13518d4f606f44f997a3d7716d8eea47fbe43f8f"
+      "sha256": "34ff38b4eb0ad8b6d41a2e2cd8029502de0b75fb4dfaa4cbbab360f21b499b94"
+    },
+    {
+      "path": "Section_11_UI_UX/server/strategy_recovery.py",
+      "sha256": "cd3902d5fb1ea2affdaa49726aa4533181eca43096c2974b311f15ee604ad478"
+    },
+    {
+      "path": "Section_11_UI_UX/server/strategy_workspace.py",
+      "sha256": "45e53d52071027bec17ab318e283b2d9940a8472cb811ab76002e5449b11feb3"
     },
     {
       "path": "Section_11_UI_UX/server/ui_server.py",
@@ -39,7 +47,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
-      "sha256": "efd652700299c2e9e558ad2e4575c64a611e9b2b85a87ef4221c6f4f465452f5"
+      "sha256": "319c232b10871d2d5de2e7c34f8a5f67e0c267cf8fd6cfaf9a0b777f0f9d1745"
     },
     {
       "path": "Section_1_Global_Core/global_packet.py",
@@ -51,7 +59,7 @@
     },
     {
       "path": "Section_1_Global_Core/memory_storage/Storage/db.py",
-      "sha256": "fe5c15b72ddc8a3013d61b9b9077121c6314547d231bea68e9931dd79b9a4afe"
+      "sha256": "7691a2cc5015b55045e18cdcc18770724d663036440fed41770d92936d74ea21"
     },
     {
       "path": "Section_1_Global_Core/memory_storage/Storage/ema_reads.py",
