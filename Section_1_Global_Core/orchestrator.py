@@ -325,6 +325,8 @@ class GlobalCoreOrchestrator:
             self._stop = True
 
         _signal.signal(_signal.SIGINT, _handle_sigint)
+        _signal.signal(_signal.SIGTERM, _handle_sigint)
+        if self._pipeline:self._pipeline.enable_live_ingest()
 
         # ------------------------------------------------------------
         # STARTUP CATCH-UP
@@ -391,6 +393,7 @@ class GlobalCoreOrchestrator:
                     break
                 time.sleep(1)
 
+        if self._pipeline:self._pipeline.close()
         print("[orchestrator] stopped cleanly.", flush=True)
 
 

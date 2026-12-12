@@ -13,7 +13,7 @@ remain visible. Apply intentionally previews without saving; Cancel discards the
 draft. A chart switch closes a draft so it cannot save to a different chart.
 
 On-chart feature hide/show/remove and HUD display/resize changes automatically
-save an exact chart override. A successful automatic save is shown in the toolbar.
+save an exact chart override. Successful automatic saves stay quiet; save failures appear outside the toolbar.
 Last selected coin/timeframe also restores for the same account. Explicit alert
 links take precedence over that last-chart selection. These display records do
 not change calculation formulas, download policy, alerts or drawings. They survive

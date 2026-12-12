@@ -82,6 +82,10 @@ def handle_get(path, raw_qs, server):
         interval = qs.get("interval", [""])[0]
         if not symbol or interval not in data_policy.INTERVALS:
             return 400, {"error": "Valid symbol and interval required"}
+        if server is not None and data_policy.enabled(symbol,interval):
+            from Section_1_Global_Core import view_priority
+            try:view_priority.touch(admin_routes.user(server)['username'],symbol,interval)
+            except OSError:pass # A scheduling hint cannot make chart reads fail.
         with data_policy.snapshot_guard():
             epochs = data_policy.read()['epochs']
             epoch = f"{epochs.get(f'symbol:{symbol}', 0)}:{epochs.get(f'interval:{interval}', 0)}"
@@ -125,7 +129,7 @@ def handle_get(path, raw_qs, server):
             epochs = data_policy.read()['epochs']
             packet = {"symbol": symbol, "interval": interval,
                       "storage_epoch": f"{epochs.get(f'symbol:{symbol}', 0)}:{epochs.get(f'interval:{interval}', 0)}",
-                      **(db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas=True) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=True))}
+                      **(db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas='background' if qs.get('defer_emas',['0'])[0]=='1' else True) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas='background' if qs.get('defer_emas',['0'])[0]=='1' else True))}
             active = data_policy.enabled(symbol, interval)
             if ob_frames:
                 end=packet['bars'][-1]['client']['close_time']+1 if packet['bars'] else None

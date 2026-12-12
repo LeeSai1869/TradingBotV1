@@ -635,7 +635,7 @@ def calculate_range_volume_profile(rows,bins=48,value_area=.7):
 
 def preview_base_emas(symbol,interval,client):
     from .memory_storage.Storage.ema_reads import preview
-    return preview(symbol,interval,client)
+    return preview(symbol,interval,client,blocking=False)
 
 
 def certified_ema_fields():

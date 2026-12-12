@@ -1,0 +1,57 @@
+# Live candle lane and installed-app code updates
+
+The old single cycle gave downloads a two-second slice, then ran feature,
+classification, decision, event and up to ten seconds of refill work. A slow
+network could repeatedly exhaust that slice before many symbols were visited.
+
+Production now starts a recent-candle lane before the normal calculation loop.
+Four bounded I/O workers run independently of replay, with per-request six-second
+timeouts, an eight-second pair deadline, retry backoff and calendar-close checks.
+Each pair has a mutex shared with history downloads, and commits retain Core's
+existing policy/writer guards and closed-candle validation. Active chart hints
+receive the next available slot; they never enable paused symbols/timeframes.
+Extra historical refill yields while the live lane has pending work. Existing
+chronological feature checkpoints, stateful formulas and stored decisions remain
+authoritative; missing historical features are not invented from a short window.
+
+Cold independent EMA projection is no longer on the HTTP response path for the
+chart or provisional quotes. Background projection reads short raw pages and
+releases SQLite readers before calculation, revalidating the prefix before
+publishing it. Already valid committed v3 EMA packets can display immediately.
+An unresolved cold EMA can still require warm-up and a subsequent chart poll.
+
+Normal chart switching requests the latest **stored** candles, not a fixed date.
+Exchange/network outages can still make those candles stale. Timeframe switches
+reset price autoscaling and horizontal spacing. BTC strategy research controls
+are unregistered from the chart; research files remain available. Notification
+permission details stay in Alerts settings, and automatic saves have no permanent
+success message in the toolbar.
+
+`state/live_ingest.json` and the app's `--status` command expose lane activity,
+code revision and formula fingerprint. Use timestamps and successive reports to
+measure real deployment performance; unit/browser tests cannot certify latency
+on the physical Intel Mac or its network.
+
+## Updating the existing primary app
+
+The normal Git updater now invokes `apply_code_update.py` when a code manifest is
+present. It copies only checksum-listed Python/JS/CSS/HTML files into the existing
+source-mode app bundle, keeping its native runtime. It backs up previous code,
+stops the supervisor, validates imported code revision/capabilities and the exact
+formula fingerprint with a read-only installed-executable invocation, then restores
+background startup. Failure restores the code backup. Database/account paths are
+never patch destinations. Native launcher/runtime changes would still require a
+separate base update; this patch changes only external modules/assets.
+
+Code updates leave the native base bundle version unchanged. The `code_version`
+and `code_revision` fields in `--status` identify the active source update.
+
+```
+cd "$HOME/TradingIndicator-Source" &&
+git -c http.version=HTTP/1.1 pull --ff-only &&
+bash Section_14_Operations/updates/update-intel.command
+```
+
+The code updater uses macOS developer-tools Python already supplied with the
+Git development setup, and requests the administrator password only to replace
+app-owned code. It does not download or reinstall a runtime package.

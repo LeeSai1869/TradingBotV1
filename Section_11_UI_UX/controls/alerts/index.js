@@ -85,7 +85,7 @@ function renderActivity() {
 }
 function openEventChart(event){window.focus();if(window.openAlertChart)void window.openAlertChart(event).catch(error=>{const target=document.getElementById('status');if(target)target.textContent=error.message;});else window.location.assign(notificationView(event).url);}
 function desktopError(error){
-    if(deliveryFeedback){deliveryFeedback.textContent=String(error.message||error);deliveryFeedback.hidden=false;}
+    if(deliveryFeedback){deliveryFeedback.textContent=String(error.message||error);deliveryFeedback.hidden=true;}console.warn('[alerts]',String(error.message||error));
 }
 async function allowDesktopNotifications(){
     const result=await requestDesktopPermission();
@@ -270,7 +270,7 @@ export function mount() {
     document.addEventListener('keydown',resumeOnGesture,{capture:true});
     const toolbar=document.getElementById('toolbar'), open=el('button','Alerts',toolbar);open.id='alerts-button';
     const gear=document.getElementById('settings-button');if(gear)gear.before(open);
-    deliveryFeedback=el('span','',toolbar,'settings-note');deliveryFeedback.id='alerts-status';deliveryFeedback.setAttribute('role','status');deliveryFeedback.hidden=true;open.after(deliveryFeedback);
+    deliveryFeedback=el('span','',document.body,'settings-note');deliveryFeedback.id='alerts-status';deliveryFeedback.setAttribute('role','status');deliveryFeedback.hidden=true;
     el('div','',document.body).id='alert-toasts';
     open.setAttribute('aria-haspopup','dialog');
     open.onclick=async()=>{

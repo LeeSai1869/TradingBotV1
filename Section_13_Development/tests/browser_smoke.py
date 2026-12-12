@@ -253,6 +253,8 @@ def run(library, scenario=exercise):
         for module,name in [(klines_store,'klines'),(features_store,'features'),
                             (adcn_store,'adcn'),(downloader,'klines')]:
             stack.enter_context(patch.object(module,'DB_PATH',Path(directory)/f'{name}.db'))
+        from Section_1_Global_Core import view_priority
+        stack.enter_context(patch.object(view_priority,'FILE',Path(directory)/'visible_charts.json'))
         stack.enter_context(patch.object(auth,'USERS_FILE',Path(directory)/'users.json'))
         stack.enter_context(patch.object(auth,'SESSIONS',{}))
         stack.enter_context(patch.object(auth,'ATTEMPTS',[]))

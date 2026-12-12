@@ -34,7 +34,7 @@ async def exercise(base,library):
         await page.evaluate("DataCache.loadInitial('SUIUSDT','1m')");await settle(page)
         assert await page.evaluate('Composer.config.ema.periods.length')>0
         await change(page,'Remove EMA from chart')
-        await page.wait_for_function("document.getElementById('chart-save-status').textContent==='Settings saved'")
+        await page.wait_for_function("document.getElementById('chart-save-status').hidden")
         await context.close()
         context,page=await open_account('user')
         assert await page.evaluate('[DataCache.symbol,DataCache.timeframe]')==['SUIUSDT','1m']

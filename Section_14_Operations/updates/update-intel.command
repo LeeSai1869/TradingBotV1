@@ -2,6 +2,9 @@
 # One Git-based update for the installed Intel app; no data migration.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+if [ "${1:-}" != --check ] && [ -f "$here/code-update-manifest.json" ]; then
+    exec /usr/bin/python3 "$here/apply_code_update.py"
+fi
 read -r expected_version expected_source < "$here/intel-release.txt"
 app='/Applications/TradingIndicator.app/Contents/MacOS/TradingIndicator'
 service="gui/$(id -u)/com.tradingindicator.portable"

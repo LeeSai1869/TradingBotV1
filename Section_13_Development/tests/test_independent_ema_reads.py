@@ -2,6 +2,9 @@ import copy
 import json
 from pathlib import Path
 import unittest
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 import test_selective_features as fixtures
 from test_complete_conversion import bar
@@ -36,6 +39,37 @@ class IndependentEMAReads(unittest.TestCase):
             self.assertEqual(conn.execute('SELECT last_time FROM feature_replay_jobs').fetchone()[0],-1)
             self.assertEqual(conn.execute('SELECT ema50 FROM features ORDER BY open_time DESC LIMIT 1').fetchone()[0],999)
         finally:conn.close()
+
+    def test_cold_ema_computation_does_not_hold_a_raw_database_reader(self):
+        entered=threading.Event();release=threading.Event();original=ema_reads.State.step
+        def slow(state,*args,**kwargs):
+            if not entered.is_set():entered.set();release.wait(3)
+            return original(state,*args,**kwargs)
+        with patch.object(ema_reads.State,'step',slow),ThreadPoolExecutor(max_workers=1) as pool:
+            future=pool.submit(ema_reads.project,'ETHUSDT','1m',[self.clients[-1]['open_time']])
+            self.assertTrue(entered.wait(2))
+            try:
+                conn=klines_store.open_db();conn.execute('PRAGMA busy_timeout=200')
+                try:
+                    with conn:conn.execute('UPDATE klines SET high=high+0.01 WHERE open_time=?',(self.clients[-1]['open_time'],))
+                finally:conn.close()
+            finally:release.set()
+            self.assertIn(self.clients[-1]['open_time'],future.result(timeout=3))
+
+    def test_async_request_returns_completed_projection_even_after_normal_poll_delay(self):
+        entered=threading.Event();release=threading.Event()
+        def work(*args):entered.set();release.wait(2);return {123:{'ema50':42}}
+        with patch.object(ema_reads,'project',work):
+            with ema_reads._JOBS_LOCK:ema_reads._JOBS.clear()
+            started=time.monotonic()
+            self.assertEqual(ema_reads.request('ETHUSDT','1m',[123]),{})
+            self.assertLess(time.monotonic()-started,.2)
+            self.assertTrue(entered.wait(1));release.set()
+            with ema_reads._JOBS_LOCK:job=next(iter(ema_reads._JOBS.values()))
+            job['future'].result(timeout=2);job['created']-=10
+            self.assertEqual(ema_reads.request('ETHUSDT','1m',[123]),{123:{'ema50':42}})
+            with ema_reads._JOBS_LOCK:futures=[j['future'] for j in ema_reads._JOBS.values()]
+            for future in futures:future.result(timeout=2)
 
     def test_all_periods_match_full_engine_and_historical_pages(self):
         requested=[r['open_time'] for r in self.clients]

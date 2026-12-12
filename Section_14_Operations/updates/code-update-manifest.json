@@ -1,0 +1,89 @@
+{
+  "version": "0.6.6",
+  "files": [
+    {
+      "path": "Section_11_UI_UX/controls/alerts/index.js",
+      "sha256": "9e8276a025d2f37711a300baae5bdff4e24ce602e1c8506c6979e1feac56189f"
+    },
+    {
+      "path": "Section_11_UI_UX/controls/settings/account_preferences.js",
+      "sha256": "3dcacbcf74cdb9fa123b2ef74a0f59f5eaed3c61a20151bb590880b8e305266c"
+    },
+    {
+      "path": "Section_11_UI_UX/controls/settings/chart_preferences.js",
+      "sha256": "a87da3420d4673b77647fc8f2d7520c06fb9e5ed3d095697a7874bc75770dcbb"
+    },
+    {
+      "path": "Section_11_UI_UX/controls/settings/index.js",
+      "sha256": "24b925690c01db8da775978e81f82366ed982c60e8f7f8f945dbe6edbceebd9d"
+    },
+    {
+      "path": "Section_11_UI_UX/server/chart_preference_routes.py",
+      "sha256": "a06734045a27e67aedd8b2d90077e5df740adb4c832e83b3c218576b7bc960e0"
+    },
+    {
+      "path": "Section_11_UI_UX/server/routes.py",
+      "sha256": "990a0ca2b9f43103f8e1386d56a002697589eb36c20a1ef873c45fb8093a3aa0"
+    },
+    {
+      "path": "Section_11_UI_UX/server/ui_server.py",
+      "sha256": "9a2e2c8c5a94f66e2521c7d6323e5738fec3e3762f87311b867430b8ef523259"
+    },
+    {
+      "path": "Section_11_UI_UX/web_root/app.js",
+      "sha256": "1828af6474ef3a5e3bc2d2b792363f63b11ef98ab9eb6ba345ce79ce8c1be0f3"
+    },
+    {
+      "path": "Section_11_UI_UX/web_root/composer.js",
+      "sha256": "16544900df833435ac895ec2aeed21eb0d668c43e74d5477497d44ac83d1c4af"
+    },
+    {
+      "path": "Section_11_UI_UX/web_root/data_cache.js",
+      "sha256": "6007bc466cca8539f46a0aab515eb1f0ec241a70c9ee2e3e243eab6052f60695"
+    },
+    {
+      "path": "Section_1_Global_Core/global_packet.py",
+      "sha256": "e12cafbc17d799b9dd98f98d196eb3065b65493d8c2a555e26640a69bfa7424e"
+    },
+    {
+      "path": "Section_1_Global_Core/live_ingest.py",
+      "sha256": "9a2d4ed089f758eb80b8bfd18c3c7004674b0e8edee75a7e2d4ff45866f384c2"
+    },
+    {
+      "path": "Section_1_Global_Core/memory_storage/Storage/db.py",
+      "sha256": "17ce11971670c1a122ae8c14c8fd62e600ac7dd1dcd0f0cd841888dd29bec6bb"
+    },
+    {
+      "path": "Section_1_Global_Core/memory_storage/Storage/ema_reads.py",
+      "sha256": "0b56e0a287e6100b1f57576fe6937c909b8ee0d49832a96c94b56f4315869cad"
+    },
+    {
+      "path": "Section_1_Global_Core/memory_storage/market_data/update_klines.py",
+      "sha256": "430907060126815d23aa3bdfbe457a9c89faf2add3dd7a165f970365a30cd112"
+    },
+    {
+      "path": "Section_1_Global_Core/migration/status.py",
+      "sha256": "be38f5bcb44e5a32b75a0e1730cb7e70ffb12e3b1b434ee5e8b19a775021ec76"
+    },
+    {
+      "path": "Section_1_Global_Core/migration/usb_sender.py",
+      "sha256": "47075c238732128275cfc891a329c984590ff75cd5e35b6507fc3eac82570ed7"
+    },
+    {
+      "path": "Section_1_Global_Core/migration/usb_session.py",
+      "sha256": "758f9afaa2429409c79095f38ffbe4541e7e555dec4a5aba30fdadb461f75a58"
+    },
+    {
+      "path": "Section_1_Global_Core/orchestrator.py",
+      "sha256": "f2cd83f18fbcf30b62517def553f13dd5efeeef66e9d976a0ad8f9d70565aeb5"
+    },
+    {
+      "path": "Section_1_Global_Core/pipeline_scheduler.py",
+      "sha256": "5664f7b6f3bb66401a89631f005968bfd081b14bfc4146f51a8ef1d6e07a4aa3"
+    },
+    {
+      "path": "Section_1_Global_Core/view_priority.py",
+      "sha256": "3af19cec8fefb7bab1824071a00b083bb85c7646e13b267c5d95616fb8dbb7b7"
+    }
+  ]
+}

@@ -111,7 +111,7 @@ const DataCache = {
 
     async _fetchPage(symbol, timeframe, limit, before = null, includeLive = true, after = null) {
         const generation=this._reloadGeneration;
-        const qs = new URLSearchParams({ symbol, interval: timeframe, limit, compact: "1" });
+        const qs = new URLSearchParams({ symbol, interval: timeframe, limit, compact: "1",defer_emas:"1" });
         if(before===null&&after===null){
             const reference=this.symbol===symbol&&this.timeframe===timeframe?[...this.bars].reverse().find(b=>b.signal_context)?.signal_context:null;
             if(Number.isFinite(reference?.open_time))qs.set('analysis_reference',String(reference.open_time));

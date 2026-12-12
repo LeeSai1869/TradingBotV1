@@ -99,6 +99,16 @@ class PipelineScheduler:
         self.frontiers={}
         self.focus=None
         self._focus_message=None
+        self.live_ingest=None
+
+    def enable_live_ingest(self):
+        from .live_ingest import LiveIngest
+        self.cohorts()
+        self.live_ingest=LiveIngest(lambda:self.existing or self.new[:1])
+        self.live_ingest.start()
+
+    def close(self):
+        if self.live_ingest:self.live_ingest.close()
 
     def select_focus(self,intervals):
         """Resume one coin until sources, features and all history cursors finish."""
@@ -129,6 +139,7 @@ class PipelineScheduler:
 
     def download(self):
         existing,new=self.cohorts()
+        if self.live_ingest:return self.live_ingest.drain()
         # Cold bootstrap gets one coin, not the entire new-listing universe.
         return update_klines.update_all(symbols=existing or new[:1], include_history=False)
 
@@ -220,6 +231,7 @@ class PipelineScheduler:
         """
         existing,_=self.cohorts();intervals=data_policy.active_intervals()
         if not existing or not intervals or stopped():return 0
+        if self.live_ingest and self.live_ingest.pending:return 0
         period=min(work_priority.interval_milliseconds(t) for t in intervals)/1000
         now=wall()
         # Let normal ingest handle a just-closed candle and the close boundary.
@@ -229,6 +241,7 @@ class PipelineScheduler:
         deadline=clock()+allowance
         runtime=feature_runtime.read();features=self.modules[FEATURES];total=0;recent_total=0
         while not stopped() and clock()<deadline:
+            if self.live_ingest and self.live_ingest.pending:break
             # Drain recent feature work within the refill instead of exiting on
             # its first batch. Otherwise continuous recovery suppresses all idle
             # replay while the normal pipeline repeatedly pays setup/commit cost.

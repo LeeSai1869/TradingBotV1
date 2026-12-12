@@ -3,6 +3,7 @@ from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
+import sys
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -16,10 +17,23 @@ def audit_paths_match(profile):
 
 def collect(profile):
     from .. import data_policy
+    from Section_4_Features.execution.components import current_signature
     profile = Path(profile).resolve()
     value = {'profile': str(profile), 'migration_hold': (profile / 'migration-pending.json').exists(),
              'handover_complete': (profile / 'handover-complete.json').exists(), 'chart_http_ready': False,
              'supervisor': None, 'pairs': [], 'targeted_repairs': [], 'errors': [],'audit_paths_in_profile':audit_paths_match(profile)}
+    bundle=Path(sys.executable).resolve().parent.parent/'Resources' if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[2]
+    marker=bundle/'.code-release.json'
+    metadata=json.loads(marker.read_text()) if marker.is_file() else {}
+    value['code_revision']=metadata.get('revision');value['code_version']=metadata.get('version')
+    value['formula_signature']=current_signature()
+    if marker.is_file():
+        from ..live_ingest import LiveIngest
+        from ..memory_storage.Storage import ema_reads
+        value['code_capabilities']={'live_ingest':callable(LiveIngest),'async_emas':callable(ema_reads.request)}
+    live=profile/'state/live_ingest.json'
+    try:value['live_ingest']=json.loads(live.read_text()) if live.is_file() else None
+    except (OSError,ValueError):value['live_ingest']=None
     path = profile / 'state/supervisor.json'
     if path.is_file(): value['supervisor'] = json.loads(path.read_text())
     try:

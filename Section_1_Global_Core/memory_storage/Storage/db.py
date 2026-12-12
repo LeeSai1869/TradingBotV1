@@ -291,7 +291,7 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
         })
     if resolve_emas:
         from . import ema_reads
-        ema_reads.overlay(symbol,interval,bars)
+        ema_reads.overlay(symbol,interval,bars,blocking=resolve_emas!='background')
     # Two predecessor rows seed the same Section 8 gate at page boundaries.
     # This is a bounded read-only projection; it does not backfill ADCN memory.
     from Section_8_Decision_Engine.presentation import annotate

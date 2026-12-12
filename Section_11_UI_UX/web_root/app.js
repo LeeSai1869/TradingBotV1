@@ -102,6 +102,8 @@ async function loadAll() {
                 target = { from: last - span, to: last };
                 chart.priceScale("right").applyOptions({ autoScale: true });
             } else if (reset && bars.length) {
+                for(const pane of chart.panes())pane.priceScale("right").applyOptions({autoScale:true});
+                chart.timeScale().applyOptions({barSpacing:6,rightOffset:7});
                 target = readableRange(bars.length, chart.timeScale().width(), DataCache.timeframe);
                 symbolControl.applyPriceFormat(DataCache.symbol, bars,
                     Composer.config.price_precision?.[DataCache.symbol]);

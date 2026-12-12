@@ -20,6 +20,7 @@ from Section_1_Global_Core import data_policy
 from Section_1_Global_Core.memory_storage.Storage import klines_store
 
 import sqlite3
+import threading
 from contextvars import ContextVar
 from datetime import datetime, timezone
 import time
@@ -153,7 +154,22 @@ def _reconcile_recent_prefix(conn,symbol,interval,cursor,now_ms,epoch):
     return last[0]+1
 
 
+_PAIR_LOCKS={}
+_PAIR_LOCK_GUARD=threading.Lock()
+
+
 def update_one(symbol, interval, conn, *, latest_only=False):
+    # History and live ingestion may share a pair, but never advance its cursor
+    # simultaneously. Network I/O holds only this pair lock, not the writer lock.
+    with _PAIR_LOCK_GUARD:lock=_PAIR_LOCKS.setdefault((symbol,interval),threading.RLock())
+    if not latest_only:
+        if not lock.acquire(blocking=False):return 0 # History yields to live I/O.
+        try:return _update_one(symbol,interval,conn,latest_only=False)
+        finally:lock.release()
+    with lock:return _update_one(symbol,interval,conn,latest_only=latest_only)
+
+
+def _update_one(symbol, interval, conn, *, latest_only=False):
     """
     Update one (symbol, interval). Returns rows inserted.
 

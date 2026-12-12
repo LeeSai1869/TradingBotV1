@@ -14,7 +14,7 @@ import {AccountPreferenceStorage} from './account_preferences.js';
 export const name = "settings";
 let preferences,accountStorage,saveStatus,saveSequence=0,saveFailed=false,scope='';
 export function rememberedChart(){return accountStorage?.workspace();}
-function persistenceStatus(text){if(saveStatus)saveStatus.textContent=text;}
+function persistenceStatus(text){if(saveStatus){saveStatus.textContent=text==='Settings saved'?'':text;saveStatus.hidden=!saveStatus.textContent;}}
 function autoSave(work){
     const sequence=++saveSequence;persistenceStatus('Saving settings…');
     Promise.resolve(work).then(()=>{if(sequence===saveSequence)persistenceStatus(saveFailed?'Settings not saved — retry with Save these settings.':accountStorage?.loadError?'Saved settings could not be loaded — reopen the chart to retry.':'Settings saved');},()=>{
@@ -515,7 +515,7 @@ export async function mount() {
             markers: window.Composer.config.display?.markers !== false,
             ema: window.Composer.config.display?.ema50 !== false,
         });
-    saveStatus=el('span','',document.getElementById('toolbar'));saveStatus.id='chart-save-status';
+    saveStatus=el('span','',document.body);saveStatus.id='chart-save-status';saveStatus.hidden=true;Object.assign(saveStatus.style,{position:'fixed',bottom:'28px',right:'12px',zIndex:60,pointerEvents:'none'});
     saveStatus.setAttribute('role','status');saveStatus.style.fontSize='11px';
     let browserStorage=null;try{browserStorage=window.localStorage;}catch{}
     accountStorage=await new AccountPreferenceStorage(browserStorage,window.AppSession.username).load();
