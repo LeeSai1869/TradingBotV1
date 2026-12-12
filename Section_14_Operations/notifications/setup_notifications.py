@@ -93,17 +93,27 @@ def android(args):
     if public.is_file() and json.loads(public.read_text()).get('origin') not in (None,origin.rstrip('/')):
         raise ValueError('Use the existing configured HTTPS address; sender settings were not changed.')
     current=accounts/'android_push.json'
-    project=json.loads(Path(google).read_text())['project_info']['project_id']
+    google_data=json.loads(Path(google).read_text())
+    if 'project_info' not in google_data:raise ValueError('First choose google-services.json from Firebase Project settings / General / Android app.')
+    project=google_data['project_info']['project_id']
+    secret_data=json.loads(Path(service).read_text())
+    if secret_data.get('type')!='service_account':raise ValueError('Second choose the private-key JSON from Firebase Project settings / Service accounts / Generate new private key. It is a different file from google-services.json.')
+    if secret_data.get('project_id')!=project:raise ValueError('The two selected files belong to different Firebase projects. Select both from the existing Trading Alerts project.')
+    if not secret_data.get('private_key') or not secret_data.get('client_email'):raise ValueError('The service-account JSON is missing its private key or account email. Download a new private key from the same Firebase project.')
     if current.is_file() and json.loads(current.read_text()).get('project_id')!=project:
         raise ValueError('Use the existing Firebase project; no device registration was changed.')
     runtime=BASE/'PushRuntime';python=runtime/'bin/python3'
     marker=runtime/'transport-ready.json'
     if not python.is_file():run([sys.executable,'-m','venv',runtime])
     print('Preparing isolated Android sender dependencies; the trading runtime is unchanged…',flush=True)
-    run([python,'-m','pip','install','--disable-pip-version-check','--only-binary=:all:','google-auth==2.40.3','requests>=2.31,<3'])
+    run([python,'-m','pip','install','--disable-pip-version-check','--only-binary=:all:','google-auth==2.40.3','requests>=2.31,<3','urllib3>=1.26.20,<2'])
     run([python,'-c','import google.auth,google.oauth2.service_account,requests'])
     try:check=run([python,ROOT/'Section_11_UI_UX/server/fcm_send.py','--validate'],input=json.dumps(dict(project_id=project,service_account_file=str(service))),capture_output=True)
-    except subprocess.CalledProcessError:raise ValueError('Select a valid Firebase service-account private-key JSON for the same project.') from None
+    except subprocess.CalledProcessError as error:
+        try:kind=json.loads(error.stdout).get('error','UnknownError')
+        except (ValueError,TypeError):kind='TransportStartupError'
+        if kind not in ('ValueError','MalformedError','InvalidValue','TypeError','KeyError','FileNotFoundError','PermissionError','ImportError','ModuleNotFoundError','TransportStartupError'):kind='ValidationError'
+        raise ValueError('Firebase key validation failed ('+kind+'). No credential contents were printed. Check that the second file is a service-account private-key JSON; report this error type if it is.') from None
     if not json.loads(check.stdout).get('validated'):raise ValueError('The Firebase service-account key could not be validated')
     marker.write_text(json.dumps(dict(protocol=1)));marker.chmod(0o600)
     accounts.mkdir(parents=True,exist_ok=True,mode=0o700)
