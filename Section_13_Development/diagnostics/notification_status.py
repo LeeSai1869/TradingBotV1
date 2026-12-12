@@ -7,13 +7,18 @@ if __package__ in (None, ""):
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sqlite3
-from Section_11_UI_UX.server.delivery_diagnostics import report
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path);parser.add_argument('--data-dir',type=Path);args=parser.parse_args()
+    selected=args.data_dir or os.environ.get('TRADINGBOT_DATA_DIR')
+    installed=Path.home()/'TradingIndicatorData'
+    if not selected and (installed/'profile.json').is_file():selected=installed
+    if selected:os.environ['TRADINGBOT_DATA_DIR']=str(Path(selected).expanduser().resolve())
+    from Section_11_UI_UX.server.delivery_diagnostics import report
     try:packet=report()
     except (OSError,ValueError,sqlite3.Error):parser.exit(1,'Cannot read notification configuration/store; check local file access.\n')
     text=json.dumps(packet,indent=2,allow_nan=False)+'\n'

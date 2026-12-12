@@ -17,7 +17,7 @@ def handle_get(path,server):
 
 
 def handle_post(path,body,server):
-    if path not in {'/api/mobile/subscribe','/api/mobile/unsubscribe','/api/mobile/test','/api/android/subscribe','/api/android/unsubscribe','/api/mobile/preferences'}:return None,None
+    if path not in {'/api/mobile/subscribe','/api/mobile/unsubscribe','/api/mobile/test','/api/android/subscribe','/api/android/unsubscribe','/api/mobile/preferences','/api/android/test'}:return None,None
     identity=admin_routes.user(server)
     if identity['role']=='guest':return 401,{'error':'Sign in required'}
     origin=server.headers.get('Origin')
@@ -25,9 +25,13 @@ def handle_post(path,body,server):
     try:
         data=json.loads(body)
         if not isinstance(data,dict):raise ValueError('JSON object required')
+        if path=='/api/android/test':return 200,android_push.send_test(identity['username'])
         if path=='/api/android/subscribe':return 200,android_push.register(identity['username'],data)
         if path=='/api/android/unsubscribe':return 200,android_push.remove(identity['username'],data)
         if path=='/api/mobile/preferences':return 200,mobile_push.preferences(identity['username'],data)
         if path=='/api/mobile/test':return 200,mobile_push.send_test(identity['username'],data)
         return 200,(mobile_push.enroll if path.endswith('/subscribe') else mobile_push.remove)(identity['username'],data)
     except (ValueError,TypeError,KeyError) as error:return 400,{'error':str(error)}
+    except Exception as error:
+        if path=='/api/android/test':return 503,{'error':'Android test delivery failed. Check sender credentials, network and Firebase permissions.'}
+        raise

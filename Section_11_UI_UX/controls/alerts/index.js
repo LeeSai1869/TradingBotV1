@@ -372,8 +372,10 @@ export async function renderNotificationSettings(parent){
             await saveSignalPreferences({notify:desktopToggle.checked});feedback.textContent='';
         }catch(error){desktopToggle.checked=!desktopToggle.checked;feedback.textContent=String(error.message||error);}finally{desktopToggle.disabled=false;}};
         toggle('Mobile notifications','mobile');
+        const phoneTest=el('button','Test phone notification',parent);phoneTest.disabled=!mobile.android_ready;phoneTest.onclick=async()=>{phoneTest.disabled=true;try{await request('/api/android/test',{});feedback.textContent='Firebase accepted the test. Check the phone and its Android notification permission.';}catch(error){feedback.textContent=error.message;}finally{phoneTest.disabled=!mobile.android_ready;}};
         const mobileToggle=parent.querySelector('[name=mobile]');mobileToggle.disabled=!mobile.ready;mobileToggle.title=mobile.reason;
         const install=el('a','Open mobile app / installation',parent);install.href=mobile.origin?mobile.origin+'/web_root/mobile.html':'/web_root/mobile.html';install.target='_blank';install.rel='noopener';
+        if(prefs.buy_notify===false&&prefs.sell_notify===false)el('p','BUY and SELL notifications are both off for this account. Enable Notify BUY and Notify SELL below to receive automatic signals.',parent,'settings-note');
         const signals=el('fieldset','',parent);el('legend','Automatic signals · active charts',signals);
         for(const side of ['buy','sell']){const check=input(`Notify ${side.toUpperCase()}`,side+'_notify','checkbox',signals);check.checked=prefs[side+'_notify']!==false;check.onchange=()=>void saveSignalPreferences({[side+'_notify']:check.checked}).catch(error=>feedback.textContent=error.message);}
         if(!prefs.enabled){const resume=el('button','Resume automatic signal monitoring',signals);resume.onclick=async()=>{await saveSignalPreferences({enabled:true});await refresh();};}

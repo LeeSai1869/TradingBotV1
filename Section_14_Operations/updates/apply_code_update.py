@@ -106,7 +106,7 @@ def main():
         # cannot report this marker through the patched status module.
         checked=run([executable,'--status'],capture_output=True,timeout=90)
         status=json.loads(checked.stdout)
-        if status.get('code_revision')!=revision or status.get('formula_signature')!=SIGNATURE or not all(status.get('code_capabilities',{}).get(k) for k in ('live_ingest','async_emas','entry_exit_routing','research_field_catalog')):
+        if status.get('code_revision')!=revision or status.get('formula_signature')!=SIGNATURE or not all(status.get('code_capabilities',{}).get(k) for k in ('live_ingest','async_emas','entry_exit_routing','research_field_catalog','native_desktop')):
             raise ValueError('Installed executable did not load compatible updated code; restoring previous files.')
         run([executable,'--data-dir',profile,'--enable-login','--no-browser'],timeout=90)
         run(['open',APP])

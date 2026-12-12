@@ -63,3 +63,22 @@ class AndroidInbox(unittest.TestCase):
             self.assertEqual(config.stat().st_mode&0o777,0o600)
             with patch.object(push,'CONFIG_FILE',config),patch.object(push,'status',return_value={'ready':True}):
                 public=push.client_config();self.assertNotIn('service_account_file',public);self.assertNotIn('SECRET',json.dumps(public))
+
+
+class AndroidTransport(unittest.TestCase):
+    def test_isolated_transport_is_used_without_importing_google_into_the_app(self):
+        config=dict(project_id='example-project',origin='https://laptop.example',service_account_file='/private/credential.json')
+        with patch.object(push,'native_dependencies',return_value=False),patch.object(push.fcm_runtime,'send') as sender:
+            push.send('PRIVATE-DEVICE-TOKEN',dict(seq=1,name='BUY'),'alice',True,config)
+        self.assertEqual(sender.call_args.args[1]['message']['data']['owner'],'alice')
+        self.assertEqual(sender.call_args.args[0],config)
+
+    def test_transport_error_does_not_expose_stdin_or_stderr(self):
+        from Section_11_UI_UX.server import fcm_runtime
+        from types import SimpleNamespace
+        with patch.object(fcm_runtime,'available',return_value=True),patch.object(fcm_runtime.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout='{"accepted":false,"status":403}',stderr='PRIVATE-SECRET')) as run:
+            with self.assertRaisesRegex(RuntimeError,'FCM rejected') as error:
+                fcm_runtime.send(dict(project_id='example',service_account_file='/private/key.json'),{'secret':'PRIVATE-TOKEN'})
+        self.assertNotIn('PRIVATE',str(error.exception))
+        self.assertNotIn('PRIVATE-TOKEN',' '.join(run.call_args.args[0]))
+        self.assertEqual(error.exception.response.status_code,403)

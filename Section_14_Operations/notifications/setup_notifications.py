@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT=Path(__file__).resolve().parents[2]
 BASE=Path.home()/'Library/Application Support/TradingIndicator'
@@ -28,14 +29,32 @@ def desktop():
         print('Native notification helper is current.');return
     BASE.mkdir(parents=True,exist_ok=True,mode=0o700)
     with tempfile.TemporaryDirectory(prefix='notifications-',dir=BASE) as temp:
-        app=Path(temp)/'Notifications.app';binary=app/'Contents/MacOS/NotificationHelper';binary.parent.mkdir(parents=True)
-        resources=app/'Contents/Resources';resources.mkdir()
-        print('Preparing macOS notification helper with installed Apple tools…',flush=True)
-        run(['xcrun','swiftc','-swift-version','5','-O','-target',platform.machine()+'-apple-macos12.0','-framework','AppKit','-framework','UserNotifications',source,'-o',binary])
-        info=dict(CFBundleIdentifier='com.tradingindicator.notifications',CFBundleName='Trading Indicator Notifications',CFBundleDisplayName='Trading Indicator Notifications',CFBundleExecutable='NotificationHelper',CFBundlePackageType='APPL',CFBundleVersion='1',CFBundleShortVersionString='1.0',LSUIElement=True,LSMinimumSystemVersion='12.0')
-        with (app/'Contents/Info.plist').open('wb') as stream:plistlib.dump(info,stream)
-        (resources/'source.sha256').write_text(digest)
-        run(['codesign','--force','--sign','-',app])
+        app=Path(temp)/'Notifications.app';binary=app/'Contents/MacOS/NotificationHelper'
+        archive=source.parent/'native/Notifications-Intel.zip'
+        metadata=archive.with_suffix('.json')
+        if platform.machine()=='x86_64' and archive.is_file() and metadata.is_file():
+            spec=json.loads(metadata.read_text())
+            if spec.get('source_sha256')!=digest or spec.get('sha256')!=hashlib.sha256(archive.read_bytes()).hexdigest() or spec.get('architecture')!='x86_64':
+                raise ValueError('Native helper checksum/source mismatch; no helper replaced.')
+            with zipfile.ZipFile(archive) as packed:
+                items=packed.infolist()
+                if len(items)>64 or sum(v.file_size for v in items)>8_000_000:raise ValueError('Unexpected helper archive size')
+                for item in items:
+                    path=Path(item.filename)
+                    if path.is_absolute() or '..' in path.parts or not path.parts or path.parts[0]!='Notifications.app' or ((item.external_attr>>16)&0o170000)==0o120000:
+                        raise ValueError('Unsafe helper archive path')
+                packed.extractall(temp)
+            binary.chmod(0o755)
+            run(['codesign','--verify','--strict',app])
+            print('Verified prebuilt macOS Intel notification helper.',flush=True)
+        else:
+            binary.parent.mkdir(parents=True);resources=app/'Contents/Resources';resources.mkdir()
+            print('Preparing macOS notification helper with installed Apple tools…',flush=True)
+            run(['xcrun','swiftc','-swift-version','5','-O','-target',platform.machine()+'-apple-macos12.0','-framework','AppKit','-framework','UserNotifications',source,'-o',binary])
+            info=dict(CFBundleIdentifier='com.tradingindicator.notifications',CFBundleName='Trading Indicator Notifications',CFBundleDisplayName='Trading Indicator Notifications',CFBundleExecutable='NotificationHelper',CFBundlePackageType='APPL',CFBundleVersion='1',CFBundleShortVersionString='1.0',LSUIElement=True,LSMinimumSystemVersion='12.0')
+            with (app/'Contents/Info.plist').open('wb') as stream:plistlib.dump(info,stream)
+            (resources/'source.sha256').write_text(digest)
+            run(['codesign','--force','--sign','-',app])
         registrar=Path('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister')
         previous=BASE/'Notifications.previous.app'
         if previous.exists():shutil.rmtree(previous)
@@ -51,11 +70,52 @@ def desktop():
     print('Native notification helper ready. Allow notifications in the app’s Alerts settings.',flush=True)
 
 
+def choose(prompt):
+    # Fixed prompts are source-owned; paths come back privately from macOS.
+    return Path(run(['osascript','-e','POSIX path of (choose file with prompt '+json.dumps(prompt)+')'],capture_output=True).stdout.strip())
+
+
+def android(args):
+    profile=Path.home()/'TradingIndicatorData';accounts=profile/'accounts'
+    if not (profile/'profile.json').is_file():raise ValueError('Active Intel profile is required.')
+    origin=args.origin or input('Phone app Laptop HTTPS address: ').strip()
+    google=args.google_services or choose('Select google-services.json downloaded for your Trading Alerts Android app')
+    service=args.service_account or choose('Select the Firebase service-account JSON downloaded for the SAME project')
+    sys.path.insert(0,str(ROOT))
+    from Section_14_Operations.configuration.configure_android import configure
+    public=accounts/'public_access.json'
+    if public.is_file() and json.loads(public.read_text()).get('origin') not in (None,origin.rstrip('/')):
+        raise ValueError('Use the existing configured HTTPS address; sender settings were not changed.')
+    current=accounts/'android_push.json'
+    project=json.loads(Path(google).read_text())['project_info']['project_id']
+    if current.is_file() and json.loads(current.read_text()).get('project_id')!=project:
+        raise ValueError('Use the existing Firebase project; no device registration was changed.')
+    runtime=BASE/'PushRuntime';python=runtime/'bin/python3'
+    marker=runtime/'transport-ready.json'
+    if not python.is_file():run([sys.executable,'-m','venv',runtime])
+    print('Preparing isolated Android sender dependencies; the trading runtime is unchanged…',flush=True)
+    run([python,'-m','pip','install','--disable-pip-version-check','google-auth>=2.29,<3','requests>=2.31,<3'])
+    run([python,'-c','import google.auth,google.oauth2.service_account,requests'])
+    try:check=run([python,ROOT/'Section_11_UI_UX/server/fcm_send.py','--validate'],input=json.dumps(dict(project_id=project,service_account_file=str(service))),capture_output=True)
+    except subprocess.CalledProcessError:raise ValueError('Select a valid Firebase service-account private-key JSON for the same project.') from None
+    if not json.loads(check.stdout).get('validated'):raise ValueError('The Firebase service-account key could not be validated')
+    marker.write_text(json.dumps(dict(protocol=1)));marker.chmod(0o600)
+    accounts.mkdir(parents=True,exist_ok=True,mode=0o700)
+    backup=Path(tempfile.mkdtemp(prefix='push-backup-',dir=BASE));backup.chmod(0o700)
+    for name in ('android_push.json','firebase-service-account.json'):
+        if (accounts/name).exists():shutil.copy2(accounts/name,backup/name)
+    # configure validates package/project agreement before writing either file.
+    configure(origin,google,service,'com.tradingindicator.alerts',accounts)
+    print('Android sender configured in the active Intel profile. Existing alert history and device registration are retained.')
+    print('The running sender reloads this configuration automatically. No app reinstall is required.')
+
+
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--desktop',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--desktop',action='store_true');parser.add_argument('--android',action='store_true');parser.add_argument('--origin');parser.add_argument('--google-services',type=Path);parser.add_argument('--service-account',type=Path);args=parser.parse_args()
     if args.desktop:desktop()
+    if args.android:android(args)
 
 if __name__=='__main__':
     try:main()
-    except (OSError,ValueError,subprocess.SubprocessError) as error:
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
         print('Notification setup stopped:',error,file=sys.stderr);raise SystemExit(1)

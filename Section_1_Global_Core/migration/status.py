@@ -38,6 +38,10 @@ def collect(profile):
     live=profile/'state/live_ingest.json'
     try:value['live_ingest']=json.loads(live.read_text()) if live.is_file() else None
     except (OSError,ValueError):value['live_ingest']=None
+    from Section_11_UI_UX.server import delivery_diagnostics,desktop_native
+    if marker.is_file():value['code_capabilities']['native_desktop']=callable(desktop_native.enable)
+    try:value['notifications']=delivery_diagnostics.report()
+    except (OSError,ValueError,sqlite3.Error):value['notifications']={'error':'Notification diagnostics unavailable; check active profile access'}
     path = profile / 'state/supervisor.json'
     if path.is_file(): value['supervisor'] = json.loads(path.read_text())
     try:

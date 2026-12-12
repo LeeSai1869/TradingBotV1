@@ -1,6 +1,7 @@
 """Local macOS banner delivery, independent of a chart window being open."""
 from contextlib import closing
 import json
+from .child_environment import isolated
 import os
 from pathlib import Path
 import sqlite3
@@ -19,7 +20,7 @@ _LOCK=threading.RLock()
 
 
 def helper(command,payload=None):
-    result=subprocess.run([str(HELPER),command],input=None if payload is None else json.dumps(payload),text=True,capture_output=True,timeout=60 if command=='--request' else 15)
+    result=subprocess.run([str(HELPER),command],input=None if payload is None else json.dumps(payload),text=True,capture_output=True,env=isolated(),timeout=60 if command=='--request' else 15)
     try:packet=json.loads(result.stdout)
     except ValueError:raise ValueError('Native notification helper did not return its status') from None
     if result.returncode or packet.get('error'):raise ValueError(packet.get('error','macOS notification delivery failed'))

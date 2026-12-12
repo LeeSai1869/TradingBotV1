@@ -21,18 +21,18 @@ export async function testDesktopNotification(){
     return sendDesktopNotification({title:'Trading Indicator desktop test',lines:['Desktop test from this chart.']},{seq:Date.now()},()=>window.focus());
 }
 export async function desktopPermission(){
+    const local=await nativeDesktop();if(local)return local.enabled?local.permission:'default';
     const invoke=native();
     if(invoke)return await invoke('plugin:notification|is_permission_granted')?'granted':'default';
-    const local=await nativeDesktop();if(local)return local.enabled?local.permission:'default';
     return globalThis.Notification?.permission||'unavailable';
 }
 export async function requestDesktopPermission(){
+    if(await nativeDesktop()){const result=await desktopAction('/api/desktop/enable');return result.permission;}
     const invoke=native();
     if(invoke){
         if(await invoke('plugin:notification|is_permission_granted'))return 'granted';
         return invoke('plugin:notification|request_permission');
     }
-    if(await nativeDesktop()){const result=await desktopAction('/api/desktop/enable');return result.permission;}
     if(!globalThis.Notification)throw Error('Desktop notifications are unavailable in this browser.');
     return Notification.permission==='granted'?'granted':Notification.requestPermission();
 }
