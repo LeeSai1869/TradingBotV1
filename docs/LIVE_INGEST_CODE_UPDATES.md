@@ -55,3 +55,20 @@ bash Section_14_Operations/updates/update-intel.command
 The code updater uses macOS developer-tools Python already supplied with the
 Git development setup, and requests the administrator password only to replace
 app-owned code. It does not download or reinstall a runtime package.
+
+## Progressive chart loading (code 0.6.7)
+
+On an ordinary chart switch, `/api/bars?defer_overlays=1` returns stored
+features without waiting for higher-frame zones, FVG inventory, liquidity or
+volume profile. The browser then requests `/api/chart_overlays` independently;
+that request reads only one price row plus the requested overlay sources,
+without rereading the full feature window or recomputing its analysis.
+Generation, symbol/timeframe and storage-epoch checks discard superseded
+responses. A slow optional request cannot prevent stored indicators rendering.
+Existing history paging and regular stored-edge polls retain their contracts.
+
+Slow responses (500 ms or more) log `[chart-load]` with Core read and encoding
+times; stored-page timings separate candles, features, decisions and analysis.
+These timings diagnose the actual Intel data path; disposable fixture tests do
+not establish a latency guarantee on the user's database. Missing/replaying
+feature rows remain unavailable rather than being manufactured by the UI.

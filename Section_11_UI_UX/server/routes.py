@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import sqlite3
+import time
 from urllib.parse import urlparse, parse_qs
 
 from Section_1_Global_Core.memory_storage.Storage import db
@@ -92,7 +93,10 @@ def handle_get(path, raw_qs, server):
             return 200, {"symbol": symbol, "interval": interval, "storage_epoch": epoch,
                          "bars": db.read_chart_prices(symbol, interval, 240)}
 
-    if path == "/api/bars":
+    if path in ("/api/bars", "/api/chart_overlays"):
+        started=time.monotonic()
+        overlays_only=path=="/api/chart_overlays"
+        defer_overlays=qs.get("defer_overlays",["0"])[0]=="1" and not overlays_only
         symbol = qs.get("symbol", [None])[0]
         interval = qs.get("interval", [None])[0]
         try:
@@ -108,6 +112,7 @@ def handle_get(path, raw_qs, server):
             return 400, {"error": "limit/before must be integers; per-side costs must be 0–100 bps"}
         if not symbol or not interval or not 1 <= limit <= 1000:
             return 400, {"error": "symbol, interval and limit between 1 and 1000 required"}
+        if overlays_only and (before is not None or after is not None):return 400,{'error':'Overlay endpoint serves the current chart only'}
         ob_frames=qs.get('ob_frames',[''])[0].split(',') if qs.get('ob_frames',[''])[0] else []
         if any(tf not in ('1h','4h') for tf in ob_frames) or len(ob_frames)>2:return 400,{'error':'Unsupported order-block source frames'}
         if ob_frames and interval not in data_policy.INTERVALS:return 400,{'error':'Unsupported target timeframe'}
@@ -127,39 +132,47 @@ def handle_get(path, raw_qs, server):
         if not isinstance(known,dict):return 400,{'error':'Invalid FVG versions'}
         with data_policy.snapshot_guard():
             epochs = data_policy.read()['epochs']
-            packet = {"symbol": symbol, "interval": interval,
-                      "storage_epoch": f"{epochs.get(f'symbol:{symbol}', 0)}:{epochs.get(f'interval:{interval}', 0)}",
-                      **(db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas='background' if qs.get('defer_emas',['0'])[0]=='1' else True) if after is not None else db.read_state_page(symbol, interval, limit, before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas='background' if qs.get('defer_emas',['0'])[0]=='1' else True))}
+            ema_mode='background' if qs.get('defer_emas',['0'])[0]=='1' else True
+            if overlays_only:
+                stored={'bars':db.read_chart_prices(symbol,interval,1)}
+            elif after is not None:
+                stored=db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas=ema_mode)
+            else:
+                stored=db.read_state_page(symbol,interval,limit,before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=ema_mode)
+            packet={"symbol":symbol,"interval":interval,
+                    "storage_epoch":f"{epochs.get(f'symbol:{symbol}',0)}:{epochs.get(f'interval:{interval}',0)}",**stored}
+            core_ms=(time.monotonic()-started)*1000
             active = data_policy.enabled(symbol, interval)
-            if ob_frames:
+            if ob_frames and not defer_overlays:
                 end=packet['bars'][-1]['client']['close_time']+1 if packet['bars'] else None
                 packet['ob_frames']={}
                 for tf in ob_frames:
                     try:packet['ob_frames'][tf]=db.read_ob_frame(symbol,tf,before=end)
                     except (sqlite3.Error,OSError,ValueError,KeyError,TypeError):packet['ob_frames'][tf]={'status':'stored order-block source unavailable','bars':[],'snapshot':None}
 
-            if before is None and after is None:
+            if before is None and after is None and not overlays_only:
                 packet['feature_progress']=db.read_feature_progress(symbol,interval,packet['bars'][-1]['open_time'] if packet['bars'] else None,history_pending=packet.get('history_pending',False))
                 packet['feature_progress']['active']=active
-            if before is None and after is None and qs.get('sr_zones',['0'])[0]=='1':
+            if before is None and after is None and not defer_overlays and qs.get('sr_zones',['0'])[0]=='1':
                 packet['sr_snapshot']=db.read_sr_snapshot(symbol,interval)
-            if before is None and after is None and sr_frames:
+            if before is None and after is None and not defer_overlays and sr_frames:
                 packet['sr_frames']={tf:_sr_frame(symbol,tf) for tf in sr_frames}
-            if before is None and after is None and frames:
+            if before is None and after is None and not defer_overlays and frames:
                 packet['fvg_frames']={tf:_fvg_frame(symbol,tf,known.get(tf)) for tf in frames}
-            if before is None and after is None and qs.get('fvg_current',['0'])[0]=='1':
+            if before is None and after is None and not defer_overlays and qs.get('fvg_current',['0'])[0]=='1':
                 packet.setdefault('fvg_frames',{})['current']=_fvg_frame(symbol,interval,known.get('current'),include_bars=False)
-            if before is None and after is None and qs.get('liquidity',['0'])[0]=='1':
+            if before is None and after is None and not defer_overlays and qs.get('liquidity',['0'])[0]=='1':
                 packet['liquidity']=liquidity.snapshot(symbol)
-            if before is None and after is None and qs.get('volume_profile',['0'])[0]=='1':
+            if before is None and after is None and not defer_overlays and qs.get('volume_profile',['0'])[0]=='1':
                 packet['volume_profile']=volume_profile.snapshot(symbol,interval,packet['bars'][-1] if packet['bars'] else None,packet['storage_epoch'])
         if qs.get("compact", ["0"])[0] == "1":
             for bar in packet["bars"]:
                 if bar["features"] is not None:
                     bar["features"] = {key: value for key, value in bar["features"].items() if value is not None}
-        if before is None and after is None and qs.get("live", ["0"])[0] == "1":
+        if before is None and after is None and not overlays_only and qs.get("live", ["0"])[0] == "1":
             packet["live"] = live_candle.get_snapshot(symbol, interval) if active else {
                 "bar": None, "status": "inactive", "as_of": None, "error": None}
+        packet['timings']={'core_ms':round(core_ms,1),'total_ms':round((time.monotonic()-started)*1000,1)}
         return 200, packet
 
     # ---- complete chart window ----

@@ -23,6 +23,7 @@ directly. Everything goes through db.py.
 from __future__ import annotations
 from pathlib import Path
 import sqlite3
+import time
 from contextlib import ExitStack,closing
 
 from . import klines_store
@@ -258,6 +259,7 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     Keep the selected kline keys authoritative even while the ingestion
     process commits new rows. Missing derived rows remain None.
     """
+    started=time.monotonic()
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
     if not klines_store.DB_PATH.exists():
@@ -274,8 +276,11 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     if not rows:
         return {"bars": [], "next_before": None}
     start_ms, end_ms = int(rows[0][2]), int(rows[-1][2]) + 1
+    candles_ms=(time.monotonic()-started)*1000
     features = _read_derived(features_store, symbol, interval, start_ms, end_ms)
+    features_ms=(time.monotonic()-started)*1000-candles_ms
     decisions = _read_derived(adcn_store, symbol, interval, start_ms, end_ms)
+    decisions_ms=(time.monotonic()-started)*1000-candles_ms-features_ms
     features_by_time = {int(row["open_time"]): row for row in features}
     decisions_by_time = {int(row["open_time"]): row for row in decisions}
     bars = []
@@ -292,6 +297,7 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     if resolve_emas:
         from . import ema_reads
         ema_reads.overlay(symbol,interval,bars,blocking=resolve_emas!='background')
+    analysis_started=time.monotonic()
     # Two predecessor rows seed the same Section 8 gate at page boundaries.
     # This is a bounded read-only projection; it does not backfill ADCN memory.
     from Section_8_Decision_Engine.presentation import annotate
@@ -315,7 +321,8 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
                 (epochs.get(f'symbol:{symbol}',0),epochs.get(f'interval:{interval}',0)))
         finally:raw.close();derived.close()
     bars=evidence(bars,fee_bps=fee_bps,slippage_bps=slippage_bps,seed=seed,context_history=context_history,inventory_seed=inventory_seed)[-limit:]
-    return {"bars": bars, "next_before": bars[0]['open_time'] if has_more else None, "history_pending":cursor is not None}
+    return {"bars": bars, "next_before": bars[0]['open_time'] if has_more else None, "history_pending":cursor is not None,
+            "read_timings":{k:round(v,1) for k,v in dict(candles_ms=candles_ms,features_ms=features_ms,decisions_ms=decisions_ms,analysis_ms=(time.monotonic()-analysis_started)*1000).items()}}
 
 
 def read_state_page_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.,resolve_emas=False):

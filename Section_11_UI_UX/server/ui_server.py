@@ -5,6 +5,7 @@ Serves static files from Section 11's root and dispatches /api/* to routes.py.
 from __future__ import annotations
 import gzip
 import json
+import time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 import logging
 import sqlite3
@@ -135,11 +136,18 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(404); self.end_headers()
 
     def _json(self, obj, status=200):
+        started=time.monotonic()
         body = json.dumps(obj, default=str).encode("utf-8")
         compressed=False
         if len(body)>=16384 and _accepts_gzip(self.headers):
             packed=gzip.compress(body,compresslevel=1,mtime=0)
             if len(packed)<len(body):body=packed;compressed=True
+        if isinstance(obj,dict) and isinstance(obj.get('timings'),dict):
+            total=obj['timings'].get('total_ms',0);encoding=(time.monotonic()-started)*1000
+            if total+encoding>=500:
+                logging.warning('[chart-load] %s %s %s core=%.1fms response=%.1fms encoding=%.1fms bytes=%d reads=%s',
+                    urlparse(self.path).path,obj.get('symbol'),obj.get('interval'),
+                    obj['timings'].get('core_ms',0),total,encoding,len(body),obj.get('read_timings',{}))
         self.send_response(status)
         self.send_header("Vary", "Accept-Encoding")
         if compressed:self.send_header("Content-Encoding", "gzip")

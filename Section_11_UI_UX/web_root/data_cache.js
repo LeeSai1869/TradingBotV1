@@ -109,7 +109,7 @@ const DataCache = {
         return packet;
     },
 
-    async _fetchPage(symbol, timeframe, limit, before = null, includeLive = true, after = null) {
+    async _fetchPage(symbol, timeframe, limit, before = null, includeLive = true, after = null, progressive = false) {
         const generation=this._reloadGeneration;
         const qs = new URLSearchParams({ symbol, interval: timeframe, limit, compact: "1",defer_emas:"1" });
         if(before===null&&after===null){
@@ -135,6 +135,7 @@ const DataCache = {
         if(costs){qs.set('fee_bps',String(costs.feeBps??4));qs.set('slippage_bps',String(costs.slippageBps??2));}
         if(before===null&&after===null&&['liquidity_bids','liquidity_asks','liquidity_heatmap'].some(k=>window.Composer?.config.featureStyles?.[k]?.visible))qs.set('liquidity','1');
         if(before===null&&after===null && Object.entries(window.Composer?.config.featureStyles||{}).some(([k,v])=>k.startsWith('vp_')&&v.visible))qs.set('volume_profile','1');
+        if(progressive && before===null && after===null)qs.set('defer_overlays','1');
         if(after!==null)qs.set("after",String(after));
         if (before !== null) qs.set("before", before);
         else if (after === null && this.liveEnabled && includeLive) qs.set("live", "1");
@@ -152,6 +153,7 @@ const DataCache = {
                 }
                 if (!response.ok) throw new Error(packet.error || `Stored bars: HTTP ${response.status}`);
                 this._validatePacket(packet,symbol,timeframe);
+                if(qs.has('defer_overlays'))packet.overlay_query=qs.toString();
                 return packet;
             } catch (error) {
                 if(generation!==this._reloadGeneration)throw error;
@@ -200,6 +202,26 @@ const DataCache = {
         this.atLiveEdge = !this.historicalMode && this.alertReference == null && range.to >= this.bars.length - 2;
     },
 
+    async _loadOverlays(query,generation,epoch) {
+        const qs=new URLSearchParams(query);qs.delete('defer_overlays');qs.delete('live');
+        if(!['sr_zones','sr_frames','fvg_frames','fvg_current','ob_frames','liquidity','volume_profile'].some(key=>qs.has(key)))return;
+        const controller=new AbortController();this._requests.add(controller);
+        const timer=setTimeout(()=>controller.abort(),20000);
+        try {
+            const response=await fetch(`/api/chart_overlays?${qs}`,{cache:'no-store',signal:controller.signal});
+            if(!response.ok)throw new Error(`Chart overlays: HTTP ${response.status}`);
+            const packet=this._validatePacket(await response.json(),qs.get('symbol'),qs.get('interval'));
+            if(generation!==this._reloadGeneration || packet.storage_epoch!==epoch || this._storageEpoch!==epoch)return;
+            if(packet.bars.at(-1)?.open_time!==this.latestBar?.open_time)return;
+            this.srSnapshot=packet.sr_snapshot??null;this.srFrames=packet.sr_frames??{};
+            this._applyFVG(packet);this._applyOB(packet);
+            this.volumeProfile=packet.volume_profile??null;this.liquidity=packet.liquidity??null;
+            this.emit('history');
+        } catch(error) {
+            if(generation===this._reloadGeneration && error.name!=='AbortError')console.warn('Chart overlays will retry on the next stored refresh',error);
+        } finally {clearTimeout(timer);this._requests.delete(controller);}
+    },
+
     async _fetchChartPrices(symbol, timeframe) {
         const controller = new AbortController();
         this._requests.add(controller);
@@ -246,7 +268,7 @@ const DataCache = {
                     this.emit("prices");
                 }
             }
-            const packet = await this._fetchPage(symbol, timeframe, WINDOW_BARS, before);
+            const packet = await this._fetchPage(symbol, timeframe, WINDOW_BARS, before, true, null, true);
             if (generation !== this._reloadGeneration) return false;
             const preservesView = prices?.bars.length && prices.storage_epoch === packet.storage_epoch &&
                 packet.bars.some(bar => bar.open_time === prices.bars.at(-1).open_time);
@@ -268,6 +290,7 @@ const DataCache = {
             if(before!==null)this.atLiveEdge=false;
             this.loading = false;
             this.emit(preservesView ? "history" : "reload");
+            if(packet.overlay_query)void this._loadOverlays(packet.overlay_query,generation,packet.storage_epoch);
             return true;
         } catch(error) {
             if(generation!==this._reloadGeneration)return false;

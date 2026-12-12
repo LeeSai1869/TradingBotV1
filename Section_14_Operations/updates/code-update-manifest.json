@@ -1,5 +1,5 @@
 {
-  "version": "0.6.6",
+  "version": "0.6.7",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/index.js",
@@ -23,11 +23,11 @@
     },
     {
       "path": "Section_11_UI_UX/server/routes.py",
-      "sha256": "990a0ca2b9f43103f8e1386d56a002697589eb36c20a1ef873c45fb8093a3aa0"
+      "sha256": "93f11ee736bbd42f97e1fa6d13518d4f606f44f997a3d7716d8eea47fbe43f8f"
     },
     {
       "path": "Section_11_UI_UX/server/ui_server.py",
-      "sha256": "9a2e2c8c5a94f66e2521c7d6323e5738fec3e3762f87311b867430b8ef523259"
+      "sha256": "d9850299eb7026bb1395beef2cb8888dbd0a0822c6904d10c3477ddf50745169"
     },
     {
       "path": "Section_11_UI_UX/web_root/app.js",
@@ -39,7 +39,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
-      "sha256": "6007bc466cca8539f46a0aab515eb1f0ec241a70c9ee2e3e243eab6052f60695"
+      "sha256": "efd652700299c2e9e558ad2e4575c64a611e9b2b85a87ef4221c6f4f465452f5"
     },
     {
       "path": "Section_1_Global_Core/global_packet.py",
@@ -51,7 +51,7 @@
     },
     {
       "path": "Section_1_Global_Core/memory_storage/Storage/db.py",
-      "sha256": "17ce11971670c1a122ae8c14c8fd62e600ac7dd1dcd0f0cd841888dd29bec6bb"
+      "sha256": "fe5c15b72ddc8a3013d61b9b9077121c6314547d231bea68e9931dd79b9a4afe"
     },
     {
       "path": "Section_1_Global_Core/memory_storage/Storage/ema_reads.py",
