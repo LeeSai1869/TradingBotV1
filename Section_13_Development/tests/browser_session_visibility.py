@@ -1,0 +1,32 @@
+"""Hide is a session override across timeframe changes, independent of saved styles."""
+import sys
+from pathlib import Path
+from playwright.async_api import async_playwright
+from browser_smoke import run,sign_in,settle
+
+async def exercise(base,library):
+    async with async_playwright() as p:
+        browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+        page=await browser.new_page(viewport={'width':1500,'height':1000})
+        errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        await page.route('https://unpkg.com/**',lambda route:route.fulfill(path=str(library),content_type='application/javascript'))
+        await page.goto(base);await sign_in(page,'user')
+        await page.wait_for_function('window.Composer?.mounted && DataCache.bars.length>=300 && !DataCache.loading')
+        await page.evaluate("window.dispatchEvent(new CustomEvent('feature-legend-action',{detail:{feature:'EMA',action:'hide'}}))")
+        assert await page.evaluate('Composer.config.ema.periods.length')==0
+        await page.select_option('#interval','1h')
+        await page.wait_for_function("!DataCache.loading && DataCache.timeframe==='1h'")
+        assert await page.evaluate('Composer.config.ema.periods.length')==0
+        await page.select_option('#interval','15m')
+        await page.wait_for_function("!DataCache.loading && DataCache.timeframe==='15m'")
+        assert await page.evaluate('Composer.config.ema.periods.length')==0
+        await page.reload();await sign_in(page,'user')
+        await page.wait_for_function('window.Composer?.mounted && !DataCache.loading')
+        assert await page.evaluate('Composer.config.ema.periods.length')==0
+        await page.evaluate("window.dispatchEvent(new CustomEvent('feature-legend-action',{detail:{feature:'EMA',action:'show'}}))")
+        assert await page.evaluate('Composer.config.ema.periods.length')>0
+        assert not errors,errors
+        await browser.close()
+        print('PASS: hidden EMA survives timeframe changes and page reload; explicit show restores selected periods.')
+
+if __name__=='__main__':run(Path(sys.argv[1]).resolve(),exercise)

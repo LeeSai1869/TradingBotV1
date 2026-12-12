@@ -179,6 +179,7 @@ async function loadAll() {
         pending = { op: "settings", reset: !!pending?.reset,
             latest: pending?.latest, span: pending?.span };
         render();
+        if(DataCache.loading)return; // The in-flight progressive load already requests these layers.
         const outputs=Composer.config.featureStyles||{};
         const needProfile=!DataCache.volumeProfile&&Object.entries(outputs).some(([k,v])=>k.startsWith('vp_')&&v.visible);
         const needCurrent=!DataCache.fvgFrames.current&&['bull_fvg_zones','bear_fvg_zones',`bull_fvg_${DataCache.timeframe}_zones`,`bear_fvg_${DataCache.timeframe}_zones`].some(k=>outputs[k]?.visible);

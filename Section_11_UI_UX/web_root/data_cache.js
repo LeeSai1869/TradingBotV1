@@ -2,6 +2,7 @@
 // Retain visited history for smooth reversal; only fetch the next older page.
 const WINDOW_BARS = 1000;
 const BLOCK_BARS = 500;
+const INITIAL_BARS = 300; // Visible chart first; older pages remain available on pan.
 const LIVE_TAIL_BARS = 4;
 
 const DataCache = {
@@ -277,6 +278,9 @@ const DataCache = {
             liveStatus: keepQuote ? this.liveStatus : (this.liveEnabled ? "loading" : "disabled") });
         this.emit("loading");
         let prices = null;
+        // Read stored features concurrently with the lightweight candle preview.
+        const initialPage=this._fetchPage(symbol,timeframe,INITIAL_BARS,before,true,null,true);
+        void initialPage.catch(()=>{});
         try {
             if (pricesFirst && before === null) {
                 prices = await this._fetchChartPrices(symbol, timeframe);
@@ -290,7 +294,7 @@ const DataCache = {
                     this.emit("prices");
                 }
             }
-            const packet = await this._fetchPage(symbol, timeframe, WINDOW_BARS, before, true, null, true);
+            const packet = await initialPage;
             if (generation !== this._reloadGeneration) return false;
             const preservesView = prices?.bars.length && prices.storage_epoch === packet.storage_epoch &&
                 packet.bars.some(bar => bar.open_time === prices.bars.at(-1).open_time);

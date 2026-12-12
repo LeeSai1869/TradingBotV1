@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const calls=[];
 const context={window:{},URLSearchParams,AbortController,setTimeout,clearTimeout,
-    fetch:(url,{signal})=>new Promise((resolve,reject)=>{
+    fetch:(url,{signal})=>!url.startsWith('/api/bars?')?Promise.resolve({ok:true,json:async()=>({bars:[]})}):new Promise((resolve,reject)=>{
         calls.push({url,signal,resolve,reject});
         signal.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'})));
     })};
@@ -27,6 +27,7 @@ function finish(call,stamp){
     assert(calls[2].signal.aborted);
     finish(calls[3],7200000);
     assert.equal(await refresh,false);assert.equal(await next,true);
+    await new Promise(setImmediate);
     assert.equal(cache.timeframe,'15m');assert.equal(cache._requests.size,0);
     const active=cache.loadInitial('BTCUSDT','5m');
     calls[4].reject(Object.assign(new Error('timeout'),{name:'AbortError'}));

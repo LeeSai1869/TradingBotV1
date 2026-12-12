@@ -9,6 +9,8 @@ import {renderNotificationSettings,renderSoundSettings,renderCoinDelivery} from 
 import {renderAdcnMemory} from './adcn.js';
 import {normalizeSessionBreaks,ZONES,SESSIONS,SESSION_FEATURE} from '../../overlays/session_breaks/preferences.js';
 import {normalizeCandleStyle} from './candle_style.js';
+import {SessionVisibility} from './session_visibility.js';
+let sessionVisibility=new SessionVisibility();
 import {ChartPreferences} from './chart_preferences.js';
 import {AccountPreferenceStorage} from './account_preferences.js';
 export const name = "settings";
@@ -67,23 +69,25 @@ function validated(value) {
 }
 
 function apply() {
+    const view=sessionVisibility.apply(saved);
     const config = window.Composer.config;
-    config.hud = saved.hud;
-    config.momentumSounds=saved.momentumSounds;
-    config.rsiLevels = saved.rsiLevels;
-    config.display = { ...config.display, candles: saved.candles, markers: saved.markers, ema50: saved.ema };
-    config.featureStyles = saved.outputs;
-    config.candleStyle=saved.candleStyle;
-    config.sessionBreaks=saved.sessionBreaks;
-    config.ema = { periods: PERIODS.filter(p => saved.outputs[`ema${p}`].visible) };
-    config.hiddenFeatures=saved.hiddenFeatures;
-    renderLegend(saved,changeDisplayedFeature);
+    config.hud = view.hud;
+    config.momentumSounds=view.momentumSounds;
+    config.rsiLevels = view.rsiLevels;
+    config.display = { ...config.display, candles: view.candles, markers: view.markers, ema50: view.ema };
+    config.featureStyles = view.outputs;
+    config.candleStyle=view.candleStyle;
+    config.sessionBreaks=view.sessionBreaks;
+    config.ema = { periods: PERIODS.filter(p => view.outputs[`ema${p}`].visible) };
+    config.hiddenFeatures=view.hiddenFeatures;
+    renderLegend(view,changeDisplayedFeature);
 }
 
 function changeDisplayedFeature(feature,action){
-    const next=changeFeature(saved,feature,action);
+    sessionVisibility.change(feature,action);
+    const next=action==='hide'||action==='show'&&!saved.hiddenFeatures?.[feature]?.length?saved:changeFeature(saved,feature,action);
     saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));
-    persistChart();
+    if(action==='remove')persistChart();
     requestAnimationFrame(()=>{
         const row=[...document.querySelectorAll('.feature-legend-row,.indicator-pane-header')].find(node=>node.dataset.feature===feature);
         (row?.querySelector('[data-feature-toggle]')||document.querySelector('#feature-legend button'))?.focus();
@@ -520,6 +524,7 @@ export async function mount() {
     saveStatus.setAttribute('role','status');saveStatus.style.fontSize='11px';
     let browserStorage=null;try{browserStorage=window.localStorage;}catch{}
     accountStorage=await new AccountPreferenceStorage(browserStorage,window.AppSession.username).load();
+    try{sessionVisibility=new SessionVisibility(window.sessionStorage,window.AppSession.username);}catch{}
     preferences=new ChartPreferences(accountStorage,window.AppSession.username,saved);
     if(accountStorage.loadError)persistenceStatus('Saved settings could not be loaded — reopen the chart to retry.');
     restoreChart();window.DataCache.subscribe(restoreChart);
@@ -602,8 +607,8 @@ export async function mount() {
     window.addEventListener('feature-legend-action',event=>changeDisplayedFeature(event.detail.feature,event.detail.action));
     window.addEventListener('feature-visibility-change',event=>{
         const feature=FEATURE_STYLES[event.detail.feature];if(!feature)return;
-        for(const [key] of feature.outputs)saved.outputs[key].visible=event.detail.visible===true;
-        delete saved.hiddenFeatures[event.detail.feature];
+        sessionVisibility.change(event.detail.feature,event.detail.visible===true?'show':'hide');
+        if(event.detail.visible===true){for(const [key] of feature.outputs)saved.outputs[key].visible=true;delete saved.hiddenFeatures[event.detail.feature];}
         apply();window.dispatchEvent(new Event('chart-settings-change'));
         persistChart();
     });
@@ -613,6 +618,7 @@ export async function mount() {
         persistChart();
     });
     window.addEventListener("hud-visibility-change", event => {
+        sessionVisibility.setHud(event.detail===true);
         saved.hud.visible = event.detail === true;
         apply(); window.dispatchEvent(new Event("chart-settings-change"));
         persistChart();

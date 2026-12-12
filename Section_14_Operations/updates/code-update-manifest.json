@@ -1,5 +1,5 @@
 {
-  "version": "0.6.12",
+  "version": "0.6.13",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -23,7 +23,11 @@
     },
     {
       "path": "Section_11_UI_UX/controls/settings/index.js",
-      "sha256": "112d929437b5fa97d1b0b13de91300ebdeb9ba07734c0c2d86e2698c2d4151f1"
+      "sha256": "d22ffb081651540bdcaacd179b5fc9a8f02ba468d7f60c778de4b10821e4a28d"
+    },
+    {
+      "path": "Section_11_UI_UX/controls/settings/session_visibility.js",
+      "sha256": "0217fd4700a98303e98c57facbb3cdbeae10d0afc54a79cc3f2222ccbe543e1b"
     },
     {
       "path": "Section_11_UI_UX/server/android_push.py",
@@ -75,7 +79,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/app.js",
-      "sha256": "1828af6474ef3a5e3bc2d2b792363f63b11ef98ab9eb6ba345ce79ce8c1be0f3"
+      "sha256": "0b53081585a6fe08aec319c820243a88fc8f291231286cbcd23cdf97af6bc8b9"
     },
     {
       "path": "Section_11_UI_UX/web_root/composer.js",
@@ -83,7 +87,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
-      "sha256": "319c232b10871d2d5de2e7c34f8a5f67e0c267cf8fd6cfaf9a0b777f0f9d1745"
+      "sha256": "9a4f54bcd324ccf7faacd96bf7636befb417758bc8d41692558243f8eb54dc35"
     },
     {
       "path": "Section_11_UI_UX/web_root/styles.css",
