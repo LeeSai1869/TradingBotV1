@@ -23,9 +23,7 @@ async function loadAll() {
     const timeframe = timeframeControl.value();
     status().textContent = `Loading ${symbol} ${timeframe}...`;
     try {
-        if (await DataCache.loadInitial(symbol, timeframe, null, {pricesFirst: true}) && id === loadId) {
-            await DataCache.prefetchOlder({limit: 1000});
-        }
+        await DataCache.loadInitial(symbol, timeframe, null, {pricesFirst: true});
     } catch (error) {
         if (id === loadId) status().textContent = `Error: ${error.message}`;
     }
@@ -74,7 +72,7 @@ async function loadAll() {
         updateStatus();
         // The preceding page is already part of the render dataset before
         // it enters view. Arrival runs this check again and prepares the next.
-        if (!dragging && range && range.from <= PREFETCH_BARS && DataCache.nextBefore !== null) {
+        if (!dragging && range && range.from <= Math.min(PREFETCH_BARS,Math.floor(DataCache.bars.length/4)) && DataCache.nextBefore !== null) {
             void DataCache.prefetchOlder();
         }
         if(!dragging&&range&&DataCache.newerAvailable&&range.to>=DataCache.renderBars.length-PREFETCH_BARS){void DataCache.prefetchNewer();}

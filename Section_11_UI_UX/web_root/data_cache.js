@@ -245,8 +245,7 @@ const DataCache = {
         } finally {clearTimeout(timer);this._requests.delete(controller);}
     },
 
-    async _fetchChartPrices(symbol, timeframe) {
-        const controller = new AbortController();
+    async _fetchChartPrices(symbol, timeframe, controller = new AbortController()) {
         this._requests.add(controller);
         const timer = setTimeout(() => controller.abort(), 2000);
         try {
@@ -277,24 +276,21 @@ const DataCache = {
             volumeProfile:null, liquidity:null, featureProgress:null, fvgFrames:{}, srSnapshot:null, srFrames:{}, obFrames:{},
             liveStatus: keepQuote ? this.liveStatus : (this.liveEnabled ? "loading" : "disabled") });
         this.emit("loading");
-        let prices = null;
-        // Read stored features concurrently with the lightweight candle preview.
+        let prices = null,previewFinished=false;
+        const previewController=new AbortController();
+        // Neither request blocks the other. A delayed candle preview must never
+        // hold an already-complete stored-feature response behind its timeout.
         const initialPage=this._fetchPage(symbol,timeframe,INITIAL_BARS,before,true,null,true);
         void initialPage.catch(()=>{});
+        if(pricesFirst&&before===null)void this._fetchChartPrices(symbol,timeframe,previewController).then(packet=>{
+            if(previewFinished||generation!==this._reloadGeneration||!packet?.bars.length)return;
+            prices=packet;this._storageEpoch=prices.storage_epoch??'0:0';
+            this.bars=prices.bars;this.activeBars=this.bars;this.latestBar=this.bars.at(-1);
+            this._barsVersion=(this._barsVersion||0)+1;this.emit('prices');
+        });
         try {
-            if (pricesFirst && before === null) {
-                prices = await this._fetchChartPrices(symbol, timeframe);
-                if (generation !== this._reloadGeneration) return false;
-                if (prices?.bars.length) {
-                    this._storageEpoch = prices.storage_epoch ?? "0:0";
-                    this.bars = prices.bars;
-                    this.activeBars = this.bars;
-                    this.latestBar = this.bars.at(-1);
-                    this._barsVersion = (this._barsVersion || 0) + 1;
-                    this.emit("prices");
-                }
-            }
             const packet = await initialPage;
+            previewFinished=true;previewController.abort();
             if (generation !== this._reloadGeneration) return false;
             const preservesView = prices?.bars.length && prices.storage_epoch === packet.storage_epoch &&
                 packet.bars.some(bar => bar.open_time === prices.bars.at(-1).open_time);
@@ -333,6 +329,7 @@ const DataCache = {
             this.error = error.message;
             throw error;
         } finally {
+            previewFinished=true;previewController.abort();
             if (generation === this._reloadGeneration) this.loading = false;
         }
     },

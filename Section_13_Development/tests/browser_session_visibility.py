@@ -9,9 +9,12 @@ async def exercise(base,library):
         browser=await p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
         page=await browser.new_page(viewport={'width':1500,'height':1000})
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        older=[];page.on('request',lambda request:older.append(request.url) if '/api/bars?' in request.url and 'before=' in request.url else None)
         await page.route('https://unpkg.com/**',lambda route:route.fulfill(path=str(library),content_type='application/javascript'))
         await page.goto(base);await sign_in(page,'user')
         await page.wait_for_function('window.Composer?.mounted && DataCache.bars.length>=300 && !DataCache.loading')
+        assert not older,older
+        assert await page.evaluate('Canvas.chart.timeScale().getVisibleLogicalRange().to>=DataCache.renderBars.length-1')
         await page.evaluate("window.dispatchEvent(new CustomEvent('feature-legend-action',{detail:{feature:'EMA',action:'hide'}}))")
         assert await page.evaluate('Composer.config.ema.periods.length')==0
         await page.select_option('#interval','1h')

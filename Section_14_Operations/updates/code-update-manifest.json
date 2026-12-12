@@ -1,5 +1,5 @@
 {
-  "version": "0.6.14",
+  "version": "0.6.15",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -79,7 +79,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/app.js",
-      "sha256": "0b53081585a6fe08aec319c820243a88fc8f291231286cbcd23cdf97af6bc8b9"
+      "sha256": "33237a09eb45d86719ed8007c7e6136a3f837de2267df5c21379b4b8eb7df401"
     },
     {
       "path": "Section_11_UI_UX/web_root/composer.js",
@@ -87,7 +87,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
-      "sha256": "9a4f54bcd324ccf7faacd96bf7636befb417758bc8d41692558243f8eb54dc35"
+      "sha256": "f4723d907dc4adb9364c219bd73db519f6172bd148e5c65996c248e78e779a33"
     },
     {
       "path": "Section_11_UI_UX/web_root/styles.css",
