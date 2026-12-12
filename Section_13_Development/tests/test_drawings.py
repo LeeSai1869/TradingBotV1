@@ -59,3 +59,12 @@ class DrawingTests(unittest.TestCase):
         for invalid in (True,-1,1.1,float('nan'),'0.5'):
             drawing['profile']['fillOpacity']=invalid
             with self.assertRaises(ValueError):routes.validate([drawing])
+
+    def test_horizontal_labels_are_preserved_as_plain_text(self):
+        drawing=dict(type='horizontal',anchors=[dict(time=123,offset=0,price=100)],label='Support <1> & target',style={'color':'#abcdef'})
+        value=routes.validate([drawing])[0]
+        self.assertEqual(value['label'],drawing['label'])
+        self.assertEqual(value['style']['color'],'#abcdef')
+        for label in ['x'*81,'two\nlines',123]:
+            with self.assertRaises(ValueError):routes.validate([{**drawing,'label':label}])
+        self.assertNotIn('label',routes.validate([{**drawing,'label':''}])[0])

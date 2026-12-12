@@ -7,7 +7,7 @@ let capture, chartHost, preview, stripPosition;
 let chart,svg,select={value:'pointer'},hint,popup,menu,menuButton,buttons=[],drawings=[],draft=[],selected=-1,key='',drag=null,undo=[],frame=0,state,toolStatus,clipboard=null,interactionOptions;
 const collections=new Map();
 const profiles=new Map();
-let hitRegions=[];
+let hitRegions=[],labelMeasure;
 const background=new DrawingBackground();
 let backgroundShapes=[],backgroundSeries;
 const INTERVALS=['1m','3m','5m','15m','30m','1h','2h','4h','6h','8h','12h','1d','3d','1w','1M'];
@@ -167,7 +167,17 @@ function render(){
         const hit=select.value==='pointer' && index>=0;
         function segment(a,b){stroke(a,b,group,color,false,style);if(hit){hitRegions.push({index,a,b});stroke(a,b,group,color,true,style);}}
         const [a,b]=points;
-        if(d.type==='horizontal')segment({x:0,y:a.y},{x:width,y:a.y});
+        if(d.type==='horizontal'){
+            const label=typeof d.label==='string'?d.label:'';
+            if(label){
+                const measure=labelMeasure??=document.createElement('canvas').getContext('2d');measure.font='12px sans-serif';
+                const gap=Math.min(width-12,measure.measureText(label).width+16),center=width/2;
+                segment({x:0,y:a.y},{x:Math.max(0,center-gap/2),y:a.y});
+                segment({x:Math.min(width,center+gap/2),y:a.y},{x:width,y:a.y});
+                if(hit){const start={x:0,y:a.y},end={x:width,y:a.y};hitRegions.push({index,a:start,b:end});stroke(start,end,group,color,true,style);}
+                node('text',{x:center,y:a.y+4,fill:color,'text-anchor':'middle','font-size':12,'pointer-events':'none','data-line-label':'true'},group,label);
+            }else segment({x:0,y:a.y},{x:width,y:a.y});
+        }
         else if(d.type==='line')segment(a,b);
         else if(d.type==='volume_profile'){
             const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x),packet=index<0?null:profileFor(d);
@@ -329,6 +339,8 @@ function edit(){
     }
     const layer=input(layerMenu,'Drawing layer','select',drawing.layer||'foreground',[['foreground','Foreground — above candles'],['background','Background — behind candles']]);
     const style=drawing.style||{};
+    const lineLabel=drawing.type==='horizontal'?input(styling,'Line label','text',drawing.label||''):null;
+    if(lineLabel){lineLabel.maxLength=80;lineLabel.placeholder='e.g. Support / Entry / Target';}
     const color=input(styling,'Drawing color','color',style.color||'#58b9ff');
     const width=input(styling,'Drawing width','select',style.width||2,[1,2,3,4].map(n=>[n,n+' px']));
     const pattern=input(styling,'Drawing line style','select',drawing.type==='rectangle'&&style.borderEnabled===false?'none':style.pattern||'solid',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted'],...(drawing.type==='rectangle'?[['none','No border']]:[])]);
@@ -368,6 +380,7 @@ function edit(){
         if(!all.checked&&!timeframes.length){explain('Choose at least one timeframe.');return;}
         if(bins&&(!Number.isInteger(Number(bins.value))||Number(bins.value)<8||Number(bins.value)>200||!Number.isInteger(Number(valueArea.value))||Number(valueArea.value)<1||Number(valueArea.value)>100)){explain('Choose 8–200 bins and a value area from 1–100%.');return;}
         remember();if(bins)drawing.profile={bins:Number(bins.value),valueArea:Number(valueArea.value),showLabels:profileLabels.checked,fillOpacity:Number(opacity.value)};drawing.style={color:color.value,width:Number(width.value),pattern:pattern.value==='none'?'solid':pattern.value,fillOpacity:opacity?Number(opacity.value):style.fillOpacity??.1,...(zone?{fillEnabled:fill.checked,fillColor:fillColor.value,borderEnabled:border.checked,midpoint:midpoint.checked}:{})};
+        if(lineLabel){const text=lineLabel.value.trim();if(text)drawing.label=text;else delete drawing.label;}
         drawing.locked=locked.checked;drawing.timeframes=timeframes;drawing.layer=layer.value;
         void store();popup.close();schedule();
     }

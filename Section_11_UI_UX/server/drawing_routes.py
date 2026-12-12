@@ -30,6 +30,9 @@ def validate(items):
         if not isinstance(anchors,list) or len(anchors)!=TOOLS[d['type']]:raise ValueError('Invalid anchors')
         for a in anchors:
             if not isinstance(a,dict) or any(isinstance(a.get(k),bool) or not isinstance(a.get(k),(float,int)) or not math.isfinite(a[k]) for k in ('time','offset','price')) or abs(a['offset'])>=10000:raise ValueError('Invalid anchor coordinates')
+        label=d.get('label','')
+        if not isinstance(label,str) or len(label)>80 or any(ord(c)<32 for c in label):raise ValueError('Line label must be a single line of up to 80 characters')
+        if label and d['type']!='horizontal':raise ValueError('Labels are supported on horizontal lines')
         style=d.get('style',{})
         if not isinstance(style,dict) or not re.fullmatch(r'#[a-fA-F0-9]{6}',style.get('color','#58b9ff')) or style.get('width',2) not in (1,2,3,4) or style.get('pattern','solid') not in ('solid','dashed','dotted'):raise ValueError('Invalid drawing style')
         opacity=style.get('fillOpacity',.1)
@@ -48,7 +51,7 @@ def validate(items):
         if not isinstance(frames,list) or len(frames)>len(INTERVALS) or any(f not in INTERVALS for f in frames) or len(set(frames))!=len(frames):raise ValueError('Invalid timeframes')
         result.append({'type':d['type'],**({'layer':d['layer']} if 'layer' in d else {}),'anchors':[{k:a[k] for k in ('time','offset','price')} for a in anchors],
             'style':{'color':style.get('color','#58b9ff'),'width':style.get('width',2),'pattern':style.get('pattern','solid'),'fillOpacity':opacity,**zone},
-            'locked':d.get('locked') is True,'timeframes':frames,**({'profile':{'bins':profile.get('bins',48),'valueArea':profile.get('valueArea',70),**({'fillOpacity':profile_opacity} if 'fillOpacity' in profile else {}),**({'showLabels':profile['showLabels']} if 'showLabels' in profile else {})}} if d['type']=='volume_profile' else {})})
+            **({'label':label.strip()} if label.strip() else {}),'locked':d.get('locked') is True,'timeframes':frames,**({'profile':{'bins':profile.get('bins',48),'valueArea':profile.get('valueArea',70),**({'fillOpacity':profile_opacity} if 'fillOpacity' in profile else {}),**({'showLabels':profile['showLabels']} if 'showLabels' in profile else {})}} if d['type']=='volume_profile' else {})})
     return result
 
 def handle_get(path,query,server):

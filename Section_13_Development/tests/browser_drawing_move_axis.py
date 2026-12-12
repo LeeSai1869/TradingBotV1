@@ -49,8 +49,22 @@ async def exercise(base,library):
         await plus.click();await settle(page)
         after=await saved();assert len(after)==len(before)+1 and after[-1]['type']=='horizontal'
         assert after[-1]['locked'] is False
+        position=await page.evaluate('''()=>{const svg=document.getElementById('drawing-overlay'),r=svg.getBoundingClientRect(),line=svg.querySelector('[data-drawing="2"] line');return {x:r.x+r.width*.35,y:r.y+ +line.getAttribute('y1')};}''')
+        await page.mouse.click(position['x'],position['y']);await popup.wait_for()
+        await popup.get_by_role('button',name='Style',exact=True).click()
+        await popup.get_by_label('Line label',exact=True).fill('Support <1> & target')
+        await popup.get_by_label('Drawing color',exact=True).fill('#abcdef')
+        await popup.get_by_role('button',name='Apply drawing',exact=True).click();await settle(page)
+        assert (await saved())[-1]['label']=='Support <1> & target'
+        label=page.locator('[data-drawing="2"] [data-line-label]')
+        assert await label.text_content()=='Support <1> & target'
+        assert await label.get_attribute('fill')=='#abcdef'
+        assert await label.evaluate('n=>Math.abs(+n.getAttribute("x")-document.getElementById("drawing-overlay").getBoundingClientRect().width/2)<1')
+
         await page.reload();await sign_in(page,'user');await page.wait_for_function("!DataCache.loading && document.querySelectorAll('[data-type=horizontal]').length===2")
         assert len(await saved())==3
+        assert (await saved())[-1]['label']=='Support <1> & target'
+        await page.locator('[data-drawing="2"] [data-line-label]').wait_for(state='attached')
         assert not errors,errors
         print('PASS saved zone/line movement without SVG capture, lost-capture fallback, one-click price-axis line and restart persistence',flush=True)
         await browser.close()

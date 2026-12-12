@@ -24,7 +24,7 @@ export class DrawingBackground {
                     c.fillStyle=a.fill;c.globalAlpha=a['fill-opacity']??1;
                     c.fillRect(a.x,a.y,a.width,a.height);
                 }else if(tag==='text'){
-                    c.fillStyle=a.fill;c.textAlign=a['text-anchor']==='end'?'right':'left';c.font=`${a['font-size']||11}px sans-serif`;c.fillText(text||'',a.x,a.y);
+                    c.fillStyle=a.fill;c.textAlign=a['text-anchor']==='end'?'right':a['text-anchor']==='middle'?'center':'left';c.font=`${a['font-size']||11}px sans-serif`;c.fillText(text||'',a.x,a.y);
                 }
                 c.restore();
             }
