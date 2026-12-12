@@ -52,6 +52,20 @@ class AndroidInbox(unittest.TestCase):
         conn=alerts.open_db();self.assertEqual(conn.execute('SELECT COUNT(*) FROM android_devices').fetchone()[0],1);conn.close()
         push.remove('admin',data)
 
+    def test_explicit_phone_test_is_owner_scoped_and_not_replayed(self):
+        self.ready()
+        push.register('admin',dict(token='a'*40,package_name='com.tradingindicator.alerts',enabled=True,sound=False))
+        with patch.object(push,'send') as send:
+            with self.assertRaises(ValueError):push.send_test('user')
+            self.assertTrue(push.send_test('admin')['accepted'])
+            send.assert_called_once()
+            event=send.call_args.args[1]
+            self.assertEqual(event['mode'],'connection_test')
+            self.assertFalse(event['notify'])
+            self.assertGreater(event['seq'],0)
+            push.deliver_once()
+            send.assert_called_once()
+
     def test_configuration_rejects_project_mismatch_and_protects_secret(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);google=root/'google.json';secret=root/'secret.json'

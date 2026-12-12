@@ -1,6 +1,7 @@
 """Local macOS banner delivery, independent of a chart window being open."""
 from contextlib import closing
 import json
+import math
 from .child_environment import isolated
 import os
 from pathlib import Path
@@ -59,8 +60,14 @@ def enable(owner):
 
 def notification(event,owner):
     symbol=str(event.get('symbol',''));interval=str(event.get('interval',''))
-    title=str(event.get('name','Trading signal'))
-    body=' '.join(v for v in (symbol,interval,str(event.get('message') or event.get('details') or 'Stored trading alert')) if v)
+    details=event.get('details') if isinstance(event.get('details'),dict) else {}
+    side=details.get('side') or {'decision.buy':'BUY','decision.sell':'SELL'}.get(event.get('field'))
+    title=' '.join((symbol,interval,str(side or event.get('name','Trading signal')))).strip()
+    def number(value):return format(value,'.10g') if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) else 'Unavailable'
+    if side in ('BUY','SELL'):
+        upper=details.get('upper') or {};lower=details.get('lower') or {}
+        body='Price '+number(details.get('price'))+' · Confidence '+number(details.get('confidence'))+'/100\nSell zone upper '+number(upper.get('high'))+'\nBuy zone lower '+number(lower.get('low'))
+    else:body=str(event.get('message') or 'Stored trading alert')
     query=urlencode(dict(symbol=symbol,interval=interval,at=event.get('bar_time','')))
     return dict(id='trading:'+owner+':'+str(event['seq']),title=title[:200],body=body[:3000],sound=event.get('sound','none')!='none',url='http://127.0.0.1:8000/?'+query)
 

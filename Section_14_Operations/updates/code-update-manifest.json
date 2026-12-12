@@ -1,9 +1,13 @@
 {
-  "version": "0.6.11",
+  "version": "0.6.12",
   "files": [
     {
+      "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
+      "sha256": "87c980e2f5f124f8f217956db2d7097a8e35d6a32995a8cc456e9bc94a069ae1"
+    },
+    {
       "path": "Section_11_UI_UX/controls/alerts/index.js",
-      "sha256": "9e8276a025d2f37711a300baae5bdff4e24ce602e1c8506c6979e1feac56189f"
+      "sha256": "5fc24b5f8609f13217dc56febee16abd546a62728da5c42d3aca7d46c8e7b8a5"
     },
     {
       "path": "Section_11_UI_UX/controls/drawings/index.js",
@@ -22,12 +26,40 @@
       "sha256": "112d929437b5fa97d1b0b13de91300ebdeb9ba07734c0c2d86e2698c2d4151f1"
     },
     {
+      "path": "Section_11_UI_UX/server/android_push.py",
+      "sha256": "19fa95a4c2bb9317fd92e3455f012b157924b537fd31bf60adc7a18cd1119114"
+    },
+    {
       "path": "Section_11_UI_UX/server/chart_preference_routes.py",
       "sha256": "a06734045a27e67aedd8b2d90077e5df740adb4c832e83b3c218576b7bc960e0"
     },
     {
+      "path": "Section_11_UI_UX/server/child_environment.py",
+      "sha256": "60a53fb8f97b22591108a54d7f0dcd17a3c0fb5aae51f7c45efe2a93425814fe"
+    },
+    {
+      "path": "Section_11_UI_UX/server/delivery_diagnostics.py",
+      "sha256": "7eb60cc9440b419726454b1223eae29104219b7d6881457399f7e0d353257197"
+    },
+    {
+      "path": "Section_11_UI_UX/server/desktop_native.py",
+      "sha256": "c0c97acacab56ede2de540bf31fceaab33cedf0f1b352c93fbb28a8b0bd1fb04"
+    },
+    {
+      "path": "Section_11_UI_UX/server/fcm_runtime.py",
+      "sha256": "a75884d5c4ebe22806f397b951e00b21549af4f82bf257caa362952f15476555"
+    },
+    {
+      "path": "Section_11_UI_UX/server/fcm_send.py",
+      "sha256": "f488bbfd6e5de2ae89e51f9452994ca1ec0fef7b5f38b0296ade2546577a4be5"
+    },
+    {
+      "path": "Section_11_UI_UX/server/mobile_routes.py",
+      "sha256": "38b8e9256848794195a9d23afc4e96bdc9930a17db3a3ae0191ce009b60e9c62"
+    },
+    {
       "path": "Section_11_UI_UX/server/routes.py",
-      "sha256": "34ff38b4eb0ad8b6d41a2e2cd8029502de0b75fb4dfaa4cbbab360f21b499b94"
+      "sha256": "9f1a571158ec150208f6152ee5b7d1635fd45fb0ab5fa16d19a1bb0111615312"
     },
     {
       "path": "Section_11_UI_UX/server/strategy_recovery.py",
@@ -39,7 +71,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/ui_server.py",
-      "sha256": "d9850299eb7026bb1395beef2cb8888dbd0a0822c6904d10c3477ddf50745169"
+      "sha256": "d40eceafaff24acd762825f40ccaac30b71131938d176288de3e39a6756732f0"
     },
     {
       "path": "Section_11_UI_UX/web_root/app.js",
@@ -91,7 +123,7 @@
     },
     {
       "path": "Section_1_Global_Core/migration/status.py",
-      "sha256": "fbe9dadde1318c3494df74bd8d251b3e882950f9e9a07a2dc161ffc7325534ff"
+      "sha256": "f3b46f5b8c7df7cf743e24e50bcbdfc3ec5d758f477313971634200671ca5e2e"
     },
     {
       "path": "Section_1_Global_Core/migration/usb_sender.py",
