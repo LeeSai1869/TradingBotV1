@@ -79,6 +79,12 @@ def android(args):
     profile=Path.home()/'TradingIndicatorData';accounts=profile/'accounts'
     if not (profile/'profile.json').is_file():raise ValueError('Active Intel profile is required.')
     origin=args.origin or input('Phone app Laptop HTTPS address: ').strip()
+    if '://' not in origin:origin='https://'+origin
+    from urllib.parse import urlparse
+    parsed=urlparse(origin)
+    if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password or parsed.port not in (None,443) or parsed.path not in ('','/') or parsed.query or parsed.fragment:
+        raise ValueError('Use the phone HTTPS server address without a path or credentials.')
+    origin='https://'+parsed.hostname.lower()
     google=args.google_services or choose('Select google-services.json downloaded for your Trading Alerts Android app')
     service=args.service_account or choose('Select the Firebase service-account JSON downloaded for the SAME project')
     sys.path.insert(0,str(ROOT))
@@ -94,7 +100,7 @@ def android(args):
     marker=runtime/'transport-ready.json'
     if not python.is_file():run([sys.executable,'-m','venv',runtime])
     print('Preparing isolated Android sender dependencies; the trading runtime is unchanged…',flush=True)
-    run([python,'-m','pip','install','--disable-pip-version-check','google-auth>=2.29,<3','requests>=2.31,<3'])
+    run([python,'-m','pip','install','--disable-pip-version-check','--only-binary=:all:','google-auth==2.40.3','requests>=2.31,<3'])
     run([python,'-c','import google.auth,google.oauth2.service_account,requests'])
     try:check=run([python,ROOT/'Section_11_UI_UX/server/fcm_send.py','--validate'],input=json.dumps(dict(project_id=project,service_account_file=str(service))),capture_output=True)
     except subprocess.CalledProcessError:raise ValueError('Select a valid Firebase service-account private-key JSON for the same project.') from None
@@ -111,7 +117,15 @@ def android(args):
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--desktop',action='store_true');parser.add_argument('--android',action='store_true');parser.add_argument('--origin');parser.add_argument('--google-services',type=Path);parser.add_argument('--service-account',type=Path);args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--desktop',action='store_true');parser.add_argument('--android',action='store_true');parser.add_argument('--origin');parser.add_argument('--configure-origin',action='store_true');parser.add_argument('--google-services',type=Path);parser.add_argument('--service-account',type=Path);args=parser.parse_args()
+    if args.configure_origin:
+        profile=Path.home()/'TradingIndicatorData'
+        if not (profile/'profile.json').is_file():raise ValueError('Active Intel profile is required.')
+        os.environ['TRADINGBOT_DATA_DIR']=str(profile)
+        sys.path.insert(0,str(ROOT))
+        from Section_11_UI_UX.server.public_access import save_origin
+        print('Configured HTTPS origin:',save_origin(args.origin))
+        print('The backend reloads this setting automatically. Authentication remains required.')
     if args.desktop:desktop()
     if args.android:android(args)
 
