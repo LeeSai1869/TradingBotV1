@@ -1,9 +1,13 @@
 {
-  "version": "0.6.10",
+  "version": "0.6.11",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/index.js",
       "sha256": "9e8276a025d2f37711a300baae5bdff4e24ce602e1c8506c6979e1feac56189f"
+    },
+    {
+      "path": "Section_11_UI_UX/controls/drawings/index.js",
+      "sha256": "00cfc8f7b1255dc064225fe28ead39f933b850615cf46f84270b9100a45f40d6"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/account_preferences.js",
@@ -48,6 +52,10 @@
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
       "sha256": "319c232b10871d2d5de2e7c34f8a5f67e0c267cf8fd6cfaf9a0b777f0f9d1745"
+    },
+    {
+      "path": "Section_11_UI_UX/web_root/styles.css",
+      "sha256": "b766e9293190bb0fed7cc9492d2bf8697a88d0b2816ad1e610648fa160de414d"
     },
     {
       "path": "Section_12_Research/cli/strategy_analyzer_workspace.py",

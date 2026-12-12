@@ -121,3 +121,20 @@ before reusing an independently running research server; an older incompatible
 server is retained while a compatible workspace opens on another loopback port.
 The code update additionally permits the exact read-only strategy-memory and
 research-workspace modules. It still excludes other decision runtime files.
+
+## Drawing input and price-axis shortcut (code 0.6.11)
+
+Saved drawing movement now tracks pointer movement/release at the document in
+addition to the SVG. Failed/lost SVG capture does not discard the drag; actual
+pointer cancellation and window blur still cancel safely. Intentional position
+locks remain respected, with Lock/Unlock available in Drawing actions.
+
+Hover near the right price axis in the main price pane to reveal a plus button.
+It creates exactly one horizontal line at the hovered price in the current
+coin/timeframe collection. It uses the existing save, undo and account ownership
+paths. It does not operate on lower indicator panes or during an active drawing.
+
+Browser regressions cover a saved borderless zone and a horizontal line after
+styling, simulated capture failure/loss, one-click creation and restart
+persistence. Existing zone interior pass-through and cross-frame editing tests
+also pass. These tests exercise Chromium, not the user's physical Mac WebKit.

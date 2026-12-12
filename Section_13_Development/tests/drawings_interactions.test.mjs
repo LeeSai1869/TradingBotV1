@@ -287,3 +287,15 @@ test('a zone shown on another timeframe remains editable and deletable in the sh
  open();f.key('Delete');await f.settle();assert.equal(f.saved().length,1);
  f.data.timeframe='1h';f.data.subscriber();f.flush();assert.equal(f.svg.children.length,1);
 });
+
+test('document drag continues when SVG capture fails or is lost',async()=>{
+    const f=await fixture();f.svg.setPointerCapture=()=>{throw Error('Capture unavailable');};
+    f.pointer('pointerdown',f.group().children[1],150,250);
+    f.svg.dispatch('lostpointercapture',{pointerId:7});
+    const event=(x,y)=>({pointerId:7,target:f.chartElement,clientX:x,clientY:y,preventDefault(){},stopPropagation(){}});
+    f.document.dispatch('pointermove',event(180,270));f.flush();
+    f.document.dispatch('pointerup',event(180,270));await f.settle();
+    assert.equal(f.requests.length,1);
+    assert.deepEqual(f.saved()[0].anchors,[{time:47800,offset:0,price:780},{time:83800,offset:0,price:680}]);
+    assert.deepEqual(f.options(),f.original);
+});
