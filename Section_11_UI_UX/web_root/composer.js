@@ -108,6 +108,14 @@ const Composer = {
 
     updateAll(chart, data, op = "reload", options = {}) {
         const timings=[],started=performance.now();
+        const scope=`${data.symbol}:${data.timeframe}`;
+        if(this._chartScope!==scope){
+            // Lightweight Charts shares a time axis across every series, even
+            // invisible ones. Clear the previous market before the preview:
+            // skipping EMA updates must not retain its old timeframe's times.
+            for(const visual of this.visuals)visual.clear?.(chart);
+            this._chartScope=scope;this._seriesKey=null;
+        }
         const key=`${data.symbol}:${data.timeframe}:${data._barsVersion}:${data._liveVersion||0}`;
         const unchanged=op==='stored-refresh'&&!options.resetViewport&&Number.isFinite(data._barsVersion)&&this._seriesKey===key;
         for (const v of this.visuals) {

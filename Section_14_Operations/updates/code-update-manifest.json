@@ -1,5 +1,5 @@
 {
-  "version": "0.6.16",
+  "version": "0.6.17",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -83,7 +83,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/composer.js",
-      "sha256": "16544900df833435ac895ec2aeed21eb0d668c43e74d5477497d44ac83d1c4af"
+      "sha256": "a1cda8d50a6e2fc0b740d68a821216372634111fc841f3d57c705ff1d40fe045"
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
