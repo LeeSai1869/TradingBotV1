@@ -86,6 +86,8 @@ jobs:
           path: dist/*.tar.gz
 
   notification-helper:
+    permissions:
+      contents: write
     if: inputs.target == 'intel-notifications'
     runs-on: macos-15-intel
     steps:
@@ -122,6 +124,17 @@ jobs:
         with:
           name: native-notifications-intel
           path: dist/Notifications-Intel.*
+      - name: Publish verified helper files to the dedicated distribution branch
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/notification-publish" HEAD
+          cd "$RUNNER_TEMP/notification-publish"
+          git switch --orphan dist/native-notifications
+          cp "$GITHUB_WORKSPACE/dist/Notifications-Intel.zip" "$GITHUB_WORKSPACE/dist/Notifications-Intel.json" .
+          git add Notifications-Intel.zip Notifications-Intel.json
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git commit -m "Publish verified Intel notification helper"
+          git push --force origin HEAD:refs/heads/dist/native-notifications
 
   publish-distribution:
     if: inputs.source_run_id != '' && inputs.expected_source != ''
