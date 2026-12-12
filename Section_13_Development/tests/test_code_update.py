@@ -34,7 +34,7 @@ class CodePlan(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'path'):update.plan(self.root,self.app,{'files':[{'path':name,'sha256':'x'}]})
 
     def test_research_update_allows_only_its_explicit_code_paths(self):
-        for name in ('Section_8_Decision_Engine/strategy_analyzer.py','Section_12_Research/ui/strategy_analyzer/builder.js'):
+        for name in ('Section_8_Decision_Engine/strategy_analyzer.py','Section_8_Decision_Engine/strategy_memory.py','Section_12_Research/cli/strategy_analyzer_workspace.py','Section_12_Research/ui/strategy_analyzer/builder.js'):
             self.assertEqual(len(update.plan(self.root,self.app,self.manifest(name))),1)
         with self.assertRaisesRegex(ValueError,'path'):
             update.plan(self.root,self.app,{'files':[{'path':'Section_8_Decision_Engine/rules/di_turning_point.py','sha256':'x'}]})

@@ -18,7 +18,7 @@ import time
 
 APP=Path('/Applications/TradingIndicator.app')
 PREFIXES=('Section_1_Global_Core/','Section_11_UI_UX/','Section_12_Research/ui/strategy_analyzer/')
-EXTRA_CODE={'Section_8_Decision_Engine/strategy_analyzer.py'}
+EXTRA_CODE={'Section_8_Decision_Engine/strategy_analyzer.py','Section_8_Decision_Engine/strategy_memory.py','Section_12_Research/cli/strategy_analyzer_workspace.py'}
 SIGNATURE='87bb82e9b2a7c3e6b8ddcba6fd532165d164ccced7e61df6d8d75b0699eadbab'
 
 
@@ -105,7 +105,7 @@ def main():
         # cannot report this marker through the patched status module.
         checked=run([executable,'--status'],capture_output=True,timeout=90)
         status=json.loads(checked.stdout)
-        if status.get('code_revision')!=revision or status.get('formula_signature')!=SIGNATURE or not all(status.get('code_capabilities',{}).get(k) for k in ('live_ingest','async_emas','entry_exit_routing')):
+        if status.get('code_revision')!=revision or status.get('formula_signature')!=SIGNATURE or not all(status.get('code_capabilities',{}).get(k) for k in ('live_ingest','async_emas','entry_exit_routing','research_field_catalog')):
             raise ValueError('Installed executable did not load compatible updated code; restoring previous files.')
         run([executable,'--data-dir',profile,'--enable-login','--no-browser'],timeout=90)
         run(['open',APP])

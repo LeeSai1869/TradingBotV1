@@ -4,13 +4,13 @@
   const $ = id => document.getElementById(id);
   const copy = value => JSON.parse(JSON.stringify(value));
   let catalog, metadata, model, currentReport, currentReportId, inputToken = 0, running = false, inputLoading=false, inputError='';
-  let reportFields = new Set();
+  let reportFields = new Set(), schemaFields=[];
   const draftKey = 'btc-hour-strategy-workspace-draft-v1';
   let previousDraft = null;
   const conditionalDrafts=new WeakMap();
   const previousDraftKey=draftKey+'-previous';
   const blankStrategy = () => ({version:'btc-hour-strategy-analyzer-v1',id:'My strategy',execution:{hard_stop_pct:null},branches:[{id:'buy',side:'BUY',expanded:true,when:{all:[defaultLeaf()]}},{id:'sell',side:'SELL',expanded:true,when:{all:[defaultLeaf()]}}]});
-  const fields = () => metadata?.fields || [];
+  const fields = () => metadata?.fields || schemaFields;
   const fieldInfo = name => fields().find(f => f.id === name);
   const human = name => StrategyReport.fieldLabel(name);
   function node(tag, text, parent, attrs = {}) {
@@ -112,20 +112,22 @@
       if(selected&&![...select.options].some(o=>o.value===selected))node('option',human(selected),select,{value:selected});
       select.value=selected||'';trigger.textContent=selected?human(selected):'Choose an indicator or input…';
       const info=fieldInfo(selected);
-      availability.textContent=selected&&!info?'This input is absent from the selected data.':info?.sample_present===0?'No values in this input sample. Check coverage before replay.':'';
+      availability.textContent=selected&&!info?'This input is absent from the selected data.':info?.sample_present===0?'No values in this input sample. Check coverage before replay.':info?.coverage==='schema_only'?'Stored field definition found; sample coverage is still loading.':'';
     }
     function choose(value){selected=value;updateSelection();menu.open=false;changed(value);}
     function render(){
       results.replaceChildren();
-      const normalize=text=>text.toLowerCase().replace(/previous/g,'prev').replace(/di\+/g,'di_plus').replace(/di[-−]/g,'di_minus').replaceAll('_',' ');
+      const normalize=text=>text.normalize('NFKC').toLowerCase().replace(/previous/g,'prev').replace(/(?:\+\s*di\b|\bdi\s*\+)/g,'di plus').replace(/(?:[-−]\s*di\b|\bdi\s*[-−])/g,'di minus').replace(/[_.:]/g,' ');
       const words=normalize(search.value).split(/\s+/).filter(Boolean);
       const found=fields().filter(f=>words.every(word=>normalize(f.id+' '+human(f.id)).includes(word)));
+      if(words.includes('di'))found.sort((a,b)=>(a.id.startsWith('di.')?0:a.id.startsWith('feature.di_')?1:2)-(b.id.startsWith('di.')?0:b.id.startsWith('feature.di_')?1:2));
       let groupName,group;
       for(const f of found.slice(0,200)){
         if(f.group!==groupName){groupName=f.group;group=node('div',undefined,results,{role:'group','aria-label':groupName||'Inputs'});node('strong',groupName||'Inputs',group);}
         const option=button(human(f.id),group,()=>choose(f.id));option.setAttribute('role','option');option.setAttribute('aria-selected',String(f.id===selected));option.dataset.field=f.id;
         option.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const options=[...results.querySelectorAll('[role="option"]')],i=options.indexOf(option);options[(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length]?.focus();}};
       }
+      if(!fields().length){note.textContent=inputLoading?'Loading input fields…':inputError||'Field catalog has not loaded. Use Retry loading data.';return;}
       note.textContent=found.length?`${found.length.toLocaleString()} matching inputs${found.length>200?' · showing 200; narrow your search':''}`:'No matching inputs. Try another name.';
     }
     search.oninput=render;
@@ -138,6 +140,7 @@
         render();panel.style.left='0px';const overflow=panel.getBoundingClientRect().right-innerWidth+12;if(overflow>0)panel.style.left=-overflow+'px';search.focus();
       }
     };
+    menu.refreshFields=()=>{updateSelection();if(menu.open)render();};
     select.onchange=()=>choose(select.value);updateSelection();return select;
   }
   function defaultLeaf() { return {field:'',op:'',value:''}; }
@@ -323,9 +326,22 @@
     $('run-strategy').disabled=running||inputLoading||!metadata;
     $('run-ready').textContent=reason;$('run-strategy').title=reason;
     $('retry-input').hidden=!inputError;$('retry-input').disabled=inputLoading||running;
+    for(const menu of document.querySelectorAll('.field-dropdown'))menu.refreshFields?.();
+  }
+  async function loadFieldSchema(identity,token){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    try{
+      const packet=await api('/api/fields?id='+encodeURIComponent(identity),undefined,controller.signal);
+      if(token!==inputToken)return;
+      if(!Array.isArray(packet.fields))throw Error('Invalid field catalog response');
+      schemaFields=packet.fields;
+      for(const menu of document.querySelectorAll('.field-dropdown'))menu.refreshFields?.();
+    }catch(e){if(token===inputToken&&!metadata)console.warn('Input field catalog unavailable',e);}
+    finally{clearTimeout(timer);}
   }
   async function loadInput() {
-    const token=++inputToken;inputLoading=true;inputError='';metadata=null;syncRunState();$('input-status').textContent='Reading selected input…';
+    const token=++inputToken;inputLoading=true;inputError='';metadata=null;schemaFields=[];syncRunState();$('input-status').textContent='Reading selected input…';
+    void loadFieldSchema($('input-source').value,token);
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
     try {
     if(!$('input-source').value)throw Error('Choose a stored data source or import a row-source file.');

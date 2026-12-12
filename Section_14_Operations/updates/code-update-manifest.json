@@ -1,5 +1,5 @@
 {
-  "version": "0.6.9",
+  "version": "0.6.10",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/index.js",
@@ -31,7 +31,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/strategy_workspace.py",
-      "sha256": "45e53d52071027bec17ab318e283b2d9940a8472cb811ab76002e5449b11feb3"
+      "sha256": "03c65fd0bb101b54ded1d72003f17ca20a0314a016c1318a6ef2c324329e0293"
     },
     {
       "path": "Section_11_UI_UX/server/ui_server.py",
@@ -50,8 +50,12 @@
       "sha256": "319c232b10871d2d5de2e7c34f8a5f67e0c267cf8fd6cfaf9a0b777f0f9d1745"
     },
     {
+      "path": "Section_12_Research/cli/strategy_analyzer_workspace.py",
+      "sha256": "4cc444508b1f69af14809f0f4c37438a585ddfec5514bf39702ec0eb412b1446"
+    },
+    {
       "path": "Section_12_Research/ui/strategy_analyzer/builder.js",
-      "sha256": "db73cac8dd733f24f676ef92024661df9fc996185ad1b3cbe29c59b5d8da5479"
+      "sha256": "5c04d3c82dd53ef8254ae7baf556f407cd734086179bf7e1c893abc20c31c37e"
     },
     {
       "path": "Section_12_Research/ui/strategy_analyzer/index.html",
@@ -79,7 +83,7 @@
     },
     {
       "path": "Section_1_Global_Core/migration/status.py",
-      "sha256": "fbd7c6bd351b580b20712452b7e9b9105d79ab35746e16e672b8a3725de3e693"
+      "sha256": "fbe9dadde1318c3494df74bd8d251b3e882950f9e9a07a2dc161ffc7325534ff"
     },
     {
       "path": "Section_1_Global_Core/migration/usb_sender.py",
@@ -104,6 +108,10 @@
     {
       "path": "Section_8_Decision_Engine/strategy_analyzer.py",
       "sha256": "c601ad73217d5b78947b2d97fef3564535d639600436c5b71bdaccf135762beb"
+    },
+    {
+      "path": "Section_8_Decision_Engine/strategy_memory.py",
+      "sha256": "b5474ba0c8dbe0ddd0f77793fd2d18f2fee3ba8770ea92fec9e2432e986af110"
     }
   ]
 }

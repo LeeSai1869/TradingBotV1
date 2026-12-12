@@ -1,4 +1,5 @@
 """Start the existing local strategy research workspace on demand."""
+import json
 from errno import EADDRINUSE
 from http.client import HTTPConnection, HTTPException
 from importlib import import_module
@@ -16,10 +17,12 @@ _recovery_checked = False
 def _running_workspace():
     connection = HTTPConnection("127.0.0.1", PORT, timeout=1)
     try:
-        connection.request("GET", "/")
+        connection.request("GET", "/api/capabilities")
         response = connection.getresponse()
-        return response.status == 200 and b"<title>Strategy research workspace</title>" in response.read(8192)
-    except (OSError, HTTPException):
+        if response.status!=200:return False
+        capabilities=json.loads(response.read(8192))
+        return capabilities.get('kind')=='pivot-strategy-workspace-v1' and capabilities.get('field_catalog')==1
+    except (OSError, HTTPException,ValueError):
         return False
     finally:
         connection.close()

@@ -22,6 +22,19 @@ class StrategyMemory(unittest.TestCase):
         self.assertIn('feature.nearest_support',fields);self.assertIn('adcn.scalp_score',fields)
         self.assertIn('context.1M.REGIME.primary',fields)
 
+    def test_schema_catalog_never_loads_history_or_claims_sample_values(self):
+        before=features_store.DB_PATH.read_bytes()
+        with patch.object(m,'load',side_effect=AssertionError('must not load candle/engine histories')),patch.object(m,'_runs',side_effect=AssertionError('must not scan engine heads')):
+            catalog=m.field_schema('BTCUSDT','1m')
+        names={f['id'] for f in catalog['fields']}
+        self.assertIn('feature.di_plus',names);self.assertIn('di.di_plus',names)
+        self.assertIn('feature.di_minus',names);self.assertIn('di.di_minus',names)
+        self.assertIn('feature.rsi',names);self.assertIn('adcn.scalp_score',names)
+        self.assertIn('context.1M.REGIME.primary',names)
+        self.assertGreater(len(names),500)
+        self.assertTrue(all(f['sample_present'] is None and f['sample_total']==0 for f in catalog['fields']))
+        self.assertEqual(features_store.DB_PATH.read_bytes(),before)
+
     def test_only_requested_features_are_loaded_and_values_are_unmodified(self):
         s=m.load('BTCUSDT','1m',fields=['feature.ema50','adcn.signal_type'],now_ms=10**9)
         self.assertEqual(len(s['candles']),65)

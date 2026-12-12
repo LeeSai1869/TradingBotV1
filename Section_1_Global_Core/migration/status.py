@@ -30,9 +30,11 @@ def collect(profile):
     if marker.is_file():
         from ..live_ingest import LiveIngest
         from ..memory_storage.Storage import ema_reads
-        from Section_8_Decision_Engine import strategy_analyzer
+        from Section_8_Decision_Engine import strategy_analyzer,strategy_memory
+        from Section_12_Research.cli import strategy_analyzer_workspace
         value['code_capabilities']={'live_ingest':callable(LiveIngest),'async_emas':callable(ema_reads.request),
-                                    'entry_exit_routing':callable(getattr(strategy_analyzer,'entry_applies',None))}
+                                    'entry_exit_routing':callable(getattr(strategy_analyzer,'entry_applies',None)),
+                                    'research_field_catalog':callable(getattr(strategy_memory,'field_schema',None)) and getattr(strategy_analyzer_workspace,'FIELD_CATALOG_VERSION',0)==1}
     live=profile/'state/live_ingest.json'
     try:value['live_ingest']=json.loads(live.read_text()) if live.is_file() else None
     except (OSError,ValueError):value['live_ingest']=None

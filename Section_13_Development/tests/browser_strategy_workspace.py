@@ -38,6 +38,14 @@ def main():
                     expect(page.locator('#run-ready')).to_contain_text('Stored input temporarily busy')
                     expect(page.locator('#run-strategy')).to_be_disabled()
                     expect(page.locator('#retry-input')).to_be_visible()
+                    # The field schema must remain searchable even if preview loading fails.
+                    picker=page.locator('.predicate').first.locator('.field-dropdown')
+                    picker.locator('summary').click()
+                    search=picker.get_by_role('searchbox',name='Search fields')
+                    for term,field in [('+DI','di.di_plus'),('DI+','di.di_plus'),('DI Plus','di.di_plus'),('DI','di.di_plus'),('-DI','di.di_minus'),('DI Minus','di.di_minus')]:
+                        search.fill(term)
+                        expect(picker.locator('[role=option][data-field="'+field+'"]').first).to_be_visible()
+                    search.press('Escape')
                     page.unroute('**/api/input?**')
                     page.locator('#retry-input').click()
                     expect(page.locator('#run-strategy')).to_be_enabled()

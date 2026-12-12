@@ -28,6 +28,7 @@ from Section_8_Decision_Engine import strategy_analyzer as analyzer
 from Section_8_Decision_Engine.pivot_candle_source import unpack
 from Section_8_Decision_Engine.strategy_catalog import field_catalog
 
+FIELD_CATALOG_VERSION=1
 ROOT = REPO_ROOT
 ASSETS = ROOT / 'Section_12_Research/ui' / 'strategy_analyzer'
 REPORTS = ROOT / 'Section_12_Research/reports' / 'BTC_1h_sequences'
@@ -332,6 +333,14 @@ def make_server(workspace, port=8765):
                     return self.send(200, path.read_bytes(), kind + '; charset=utf-8')
                 if parsed.path == '/api/catalog':
                     return self.send(200, workspace.catalog())
+                if parsed.path == '/api/capabilities':
+                    return self.send(200,dict(kind='pivot-strategy-workspace-v1',field_catalog=FIELD_CATALOG_VERSION))
+                if parsed.path == '/api/fields':
+                    identity=qs.get('id',[''])[0]
+                    if identity.startswith('memory:'):
+                        from Section_8_Decision_Engine import strategy_memory
+                        return self.send(200,strategy_memory.field_schema(*strategy_memory.parse(identity)))
+                    return self.send(200,dict(fields=workspace.source(identity)[1]['fields']))
                 if parsed.path == '/api/input':
                     if qs.get('id',[''])[0].startswith('memory:'):
                         from Section_8_Decision_Engine import strategy_memory

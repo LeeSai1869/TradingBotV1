@@ -102,3 +102,22 @@ offline `Section_8_Decision_Engine/strategy_analyzer.py` module. Other Section 8
 runtime files remain outside its allowlist. Import verification requires the new
 entry-routing helper as well as the existing live-ingest/EMA capabilities. The
 feature formula fingerprint remains unchanged.
+
+## Research field picker (code 0.6.10)
+
+`+DI`, `DI+`, `DI Plus`, `DI`, `-DI` and `DI Minus` now search consistently;
+DI measurements are ranked before other matches for DI queries. An empty catalog
+reports loading/data errors instead of incorrectly suggesting another field name.
+
+Memory-mode `/api/fields` reads field definitions directly from stored SQLite
+schemas without loading candles, replaying features, or scanning engine histories.
+The picker can populate while the heavier input preview is loading or failed.
+Schema-only entries explicitly carry unknown sample coverage; they do not imply
+that every candle has a valid calculated value. The full preview still supplies
+sample coverage and additional stored engine outputs when it finishes.
+
+The existing app's workspace launcher checks a lightweight capabilities endpoint
+before reusing an independently running research server; an older incompatible
+server is retained while a compatible workspace opens on another loopback port.
+The code update additionally permits the exact read-only strategy-memory and
+research-workspace modules. It still excludes other decision runtime files.

@@ -220,6 +220,34 @@ def load(symbol,frame,*,fields=None,since=None,until=None,limit=None,center=None
     finally:c.close()
 
 
+def field_schema(symbol,frame):
+    """Schema-only editor catalog; no candle history or engine replay is loaded."""
+    parse(key(symbol,frame))
+    from Section_4_Features.features.wick_measurements import RETIRED_FIELDS
+    from .strategy_analyzer import DI_FIELDS,EVENT_FIELDS
+    c=open_sources()
+    try:feature_schema=columns(c);adcn_schema=columns(c,'adcn.decisions')
+    finally:c.close()
+    fields=[]
+    def add(name,kind,group,options=None):
+        fields.append(dict(id=name,kind=kind,group=group,options=options or [],
+                           sample_present=None,sample_total=0,coverage='schema_only'))
+    translated=getattr(features_store,'_translated_fields',{})
+    for name,sql_type in sorted(feature_schema.items()):
+        if name in RETIRED_FIELDS:continue
+        kind='boolean' if translated.get(name)=='bool' else 'string' if sql_type.upper()=='TEXT' else 'number'
+        add('feature.'+name,kind,'Stored features')
+    for name,sql_type in sorted(adcn_schema.items()):add('adcn.'+name,'string' if sql_type.upper()=='TEXT' else 'number','Stored ADCN')
+    for name in ('open','high','low','close','volume'):add('price.'+name,'number','Candle prices')
+    for name in sorted(DI_FIELDS):add('di.'+name,'string' if name=='dominant' else 'number','DI measurements',['PLUS','MINUS','BALANCED'] if name=='dominant' else None)
+    for name in sorted(EVENT_FIELDS):add('event.'+name,'boolean','DI events')
+    for tf in FRAMES:
+        for engine in ENGINES:
+            names=('primary','direction') if engine=='REGIME' else ('direction','strength_band') if engine=='TREND' else ('direction',)
+            for name in names:add('context.'+tf+'.'+engine+'.'+name,'string',tf+' '+engine.title())
+    return dict(fields=fields,symbol=symbol,timeframe=frame,coverage='schema_only')
+
+
 def metadata(symbol,frame):
     from .strategy_catalog import field_catalog
     source=load(symbol,frame,limit=64,all_fields=True,all_context=True)

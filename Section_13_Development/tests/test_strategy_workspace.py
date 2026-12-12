@@ -47,6 +47,15 @@ class WorkspaceTests(unittest.TestCase):
             time.sleep(.01)
         self.fail('Replay did not finish')
 
+    def test_field_catalog_and_capabilities_are_available_separately(self):
+        status,value=self.json('/api/capabilities')
+        self.assertEqual(status,200);self.assertEqual(value['field_catalog'],1)
+        status,value=self.json('/api/fields?id=selected-input')
+        self.assertEqual(status,200)
+        names={f['id'] for f in value['fields']}
+        self.assertIn('di.di_plus',names);self.assertIn('di.di_minus',names)
+        self.assertIn('feature.rsi',names)
+
     def test_catalog_and_field_metadata_follow_selected_input(self):
         status,catalog=self.json('/api/catalog');self.assertEqual(status,200)
         self.assertEqual(catalog['default_input'],'selected-input')
