@@ -1,5 +1,5 @@
 {
-  "version": "0.6.8",
+  "version": "0.6.9",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/index.js",
@@ -50,6 +50,14 @@
       "sha256": "319c232b10871d2d5de2e7c34f8a5f67e0c267cf8fd6cfaf9a0b777f0f9d1745"
     },
     {
+      "path": "Section_12_Research/ui/strategy_analyzer/builder.js",
+      "sha256": "db73cac8dd733f24f676ef92024661df9fc996185ad1b3cbe29c59b5d8da5479"
+    },
+    {
+      "path": "Section_12_Research/ui/strategy_analyzer/index.html",
+      "sha256": "32a3d9d8beca062919a64fae964126264616883ce4171b4c248f42c3e2520c6b"
+    },
+    {
       "path": "Section_1_Global_Core/global_packet.py",
       "sha256": "e12cafbc17d799b9dd98f98d196eb3065b65493d8c2a555e26640a69bfa7424e"
     },
@@ -71,7 +79,7 @@
     },
     {
       "path": "Section_1_Global_Core/migration/status.py",
-      "sha256": "be38f5bcb44e5a32b75a0e1730cb7e70ffb12e3b1b434ee5e8b19a775021ec76"
+      "sha256": "fbd7c6bd351b580b20712452b7e9b9105d79ab35746e16e672b8a3725de3e693"
     },
     {
       "path": "Section_1_Global_Core/migration/usb_sender.py",
@@ -92,6 +100,10 @@
     {
       "path": "Section_1_Global_Core/view_priority.py",
       "sha256": "3af19cec8fefb7bab1824071a00b083bb85c7646e13b267c5d95616fb8dbb7b7"
+    },
+    {
+      "path": "Section_8_Decision_Engine/strategy_analyzer.py",
+      "sha256": "c601ad73217d5b78947b2d97fef3564535d639600436c5b71bdaccf135762beb"
     }
   ]
 }

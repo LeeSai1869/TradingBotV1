@@ -46,3 +46,23 @@ shasum -a 256 -c Section_12_Research/RESEARCH_FILES.sha256
 
 Keep this source checkout separate from `TradingIndicatorData` and the installed
 application. Opening research reports does not start another live runner.
+
+## Entry-specific exit rules
+
+In Strategy research workspace, each SELL branch has **Apply after BUY rule**.
+Choose **Any BUY rule** for the previous behavior, or select the entry rule(s)
+whose positions that exit may manage. This applies to market sells, take-profit,
+trailing sells and conditional exits inside that branch. If multiple BUY rules
+match at the same close, the first accepted BUY branch owns the position; matching
+another BUY condition does not transfer ownership. Global hard stops remain active.
+
+Saved configurations retain this optional list as `entry_branches` on SELL
+branches. Old saved strategies need no conversion. Renaming a BUY branch updates
+its references in the editor. Research routing does not change the live runner
+or install a strategy into the execution bot.
+
+**Run analysis** requires successfully loaded stored input. The status beside it
+explains whether data is loading, unavailable, or a replay is already running.
+Failed or timed-out input requests expose **Retry loading data**. Loading has a
+20-second deadline; unavailable or empty inputs are not replaced with fabricated
+candles. Invalid rules are explained when you attempt to save or run them.

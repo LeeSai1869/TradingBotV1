@@ -33,6 +33,12 @@ class CodePlan(unittest.TestCase):
         for name in ('../outside.py','Section_1_Global_Core/storage/features.db','accounts/users.json','portable_app.py'):
             with self.assertRaisesRegex(ValueError,'path'):update.plan(self.root,self.app,{'files':[{'path':name,'sha256':'x'}]})
 
+    def test_research_update_allows_only_its_explicit_code_paths(self):
+        for name in ('Section_8_Decision_Engine/strategy_analyzer.py','Section_12_Research/ui/strategy_analyzer/builder.js'):
+            self.assertEqual(len(update.plan(self.root,self.app,self.manifest(name))),1)
+        with self.assertRaisesRegex(ValueError,'path'):
+            update.plan(self.root,self.app,{'files':[{'path':'Section_8_Decision_Engine/rules/di_turning_point.py','sha256':'x'}]})
+
     def test_target_cannot_escape_app_bundle_through_symlinks(self):
         outside=self.base/'outside';outside.mkdir()
         (self.resources/'Section_1_Global_Core/escape').symlink_to(outside,target_is_directory=True)

@@ -94,3 +94,11 @@ the existing analyzer, adds missing content-addressed saves, and logs discovery
 counts. Originals and existing saves are retained; finding a transferred copy is
 required—this cannot recreate a strategy whose only copy was not transferred.
 Recovery never selects a strategy for execution or starts the paper worker.
+
+## Research editor (code 0.6.9)
+
+The code updater now also permits the research UI asset directory and the exact
+offline `Section_8_Decision_Engine/strategy_analyzer.py` module. Other Section 8
+runtime files remain outside its allowlist. Import verification requires the new
+entry-routing helper as well as the existing live-ingest/EMA capabilities. The
+feature formula fingerprint remains unchanged.

@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const copy = value => JSON.parse(JSON.stringify(value));
-  let catalog, metadata, model, currentReport, currentReportId, inputToken = 0, running = false;
+  let catalog, metadata, model, currentReport, currentReportId, inputToken = 0, running = false, inputLoading=false, inputError='';
   let reportFields = new Set();
   const draftKey = 'btc-hour-strategy-workspace-draft-v1';
   let previousDraft = null;
@@ -20,8 +20,8 @@
   function label(text, parent) { return node('label', text, parent); }
   function button(text, parent, action) { const b = node('button', text, parent, {type: 'button'}); b.onclick = action; return b; }
   function error(message = '') { $('workspace-error').hidden = !message; $('workspace-error').textContent = message; }
-  async function api(path, body) {
-    const response = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  async function api(path, body, signal) {
+    const response = await fetch(path, body === undefined ? {signal} : {signal,method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const result = await response.json(); if (!response.ok) throw Error(result.error || `Request failed (${response.status})`); return result;
   }
   function guard(action) { return async (...args) => { try { error(); await action(...args); } catch (e) { error(e.message); } }; }
@@ -66,7 +66,7 @@
   function configuration() {
     const config = {version: 'btc-hour-strategy-analyzer-v1', id: $('strategy-name').value.trim(),
       execution: {fee_bps_per_side: Number($('fee').value), slippage_bps_per_side: Number($('slippage').value), initial_capital: Number($('capital').value),intrabar_path:$('intrabar-path').value,...hardStopSetting()},
-      branches: model.branches.filter(b => b.enabled !== false).map(branch => {const {id, side, when,action,trail,target_profit_pct}=branch;return ({id, side,...(!(side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(action))?{execution_timing:'next_open'}:{}),...(branch.activation_timing&&!positionExit(branch)?{activation_timing:branch.activation_timing}:{}), when: positionExit(branch)?{field:'price.close',op:'available'}:copy(when),...(side==='SELL'&&action?{action,...(trail?{trail:copy(trail)}:{}),...(target_profit_pct!==undefined?{target_profit_pct}:{})}:{})});})};
+      branches: model.branches.filter(b => b.enabled !== false).map(branch => {const {id, side, when,action,trail,target_profit_pct}=branch;return ({id, side,...(side==='SELL'&&branch.entry_branches?.length?{entry_branches:[...branch.entry_branches]}:{}),...(!(side==='SELL'&&['TRAILING_SELL','TAKE_PROFIT'].includes(action))?{execution_timing:'next_open'}:{}),...(branch.activation_timing&&!positionExit(branch)?{activation_timing:branch.activation_timing}:{}), when: positionExit(branch)?{field:'price.close',op:'available'}:copy(when),...(side==='SELL'&&action?{action,...(trail?{trail:copy(trail)}:{}),...(target_profit_pct!==undefined?{target_profit_pct}:{})}:{})});})};
     if (!config.id) throw Error('Give your strategy a name.');
     if (!config.branches.some(b => b.side === 'BUY') || !config.branches.some(b => b.side === 'SELL')) throw Error('Enable at least one BUY and one SELL branch.');
     function validateRule(expr, side) {
@@ -246,10 +246,16 @@
       const heading = node('div', undefined, box, {class: 'branch-heading'});
       const enabled = node('input', undefined, node('label', 'Include', heading, {class: 'enable'}), {type: 'checkbox'}); enabled.checked = branch.enabled !== false;
       enabled.onchange = () => { branch.enabled = enabled.checked; renderBranches(); remember(); };
-      const name = node('input', undefined, node('label', branch.side==='BUY'?'Entry rule name':'Exit rule name', heading, {class: 'branch-name'})); name.value = branch.id; name.onchange = () => { branch.id = name.value.trim(); remember(); };
+      const name = node('input', undefined, node('label', branch.side==='BUY'?'Entry rule name':'Exit rule name', heading, {class: 'branch-name'})); name.value = branch.id; name.onchange = () => { const old=branch.id;branch.id=name.value.trim();if(branch.side==='BUY')for(const b of model.branches)if(b.entry_branches)b.entry_branches=b.entry_branches.map(id=>id===old?branch.id:id);renderBranches();remember(); };
       const side = node('select', undefined, label('Signal', heading)); node('option', 'BUY', side); node('option', 'SELL', side); side.value = branch.side;
-      side.onchange = () => { branch.side = side.value;if(branch.side==='BUY'){delete branch.action;delete branch.trail;delete branch.target_profit_pct;}renderBranches(); remember(); };
+      side.onchange = () => { branch.side = side.value;if(branch.side==='BUY'){delete branch.action;delete branch.trail;delete branch.target_profit_pct;delete branch.entry_branches;}renderBranches(); remember(); };
       if(branch.side==='SELL'){
+        const origin=node('select',undefined,label('Apply after BUY rule',heading),{'aria-label':'Apply after BUY rule',multiple:'multiple',size:'3'});
+        node('option','Any BUY rule',origin,{value:''});
+        for(const buy of model.branches.filter(b=>b.side==='BUY'))node('option',buy.id||'(unnamed BUY)',origin,{value:buy.id});
+        for(const option of origin.options)option.selected=branch.entry_branches?.length?branch.entry_branches.includes(option.value):option.value==='';
+        origin.onchange=()=>{const chosen=[...origin.selectedOptions].map(o=>o.value).filter(Boolean);if(chosen.length)branch.entry_branches=chosen;else delete branch.entry_branches;renderBranches();remember();};
+        node('small','Uses the BUY rule that opened the position. If several BUY rules match together, the first accepted rule owns the entry.',box);
         const action=node('select',undefined,label('Sell action',heading),{'aria-label':'Sell action'});node('option','SELL at next open',action,{value:'MARKET_SELL'});node('option','Trailing SELL',action,{value:'TRAILING_SELL'});node('option','Take profit',action,{value:'TAKE_PROFIT'});action.value=branch.action||'MARKET_SELL';
         action.onchange=()=>{branch.action=action.value;if(branch.action==='TRAILING_SELL')branch.trail=branch.trail||{distance_pct:.5,activation_profit_pct:1};else delete branch.trail;if(branch.action==='TAKE_PROFIT'){branch.target_profit_pct=branch.target_profit_pct??1;branch.condition_mode='position';}else delete branch.target_profit_pct;renderBranches();remember();};
         if(branch.action==='TAKE_PROFIT'){
@@ -312,9 +318,19 @@
     selectOptions($('baseline-preset'), configs, baseline, 'No comparison');
     selectOptions($('saved-report'), catalog.reports.map(r => [r.id, r.name]), report);
   }
+  function syncRunState(){
+    const reason=running?'Analysis is running…':inputLoading?'Waiting for selected data to load…':inputError||(!metadata?'Choose a stored data source before running analysis.':'Ready to run on available stored data.');
+    $('run-strategy').disabled=running||inputLoading||!metadata;
+    $('run-ready').textContent=reason;$('run-strategy').title=reason;
+    $('retry-input').hidden=!inputError;$('retry-input').disabled=inputLoading||running;
+  }
   async function loadInput() {
-    const token = ++inputToken; $('run-strategy').disabled = true; $('input-status').textContent = 'Reading selected input…';
-    const result = await api('/api/input?id=' + encodeURIComponent($('input-source').value)); if (token !== inputToken) return;
+    const token=++inputToken;inputLoading=true;inputError='';metadata=null;syncRunState();$('input-status').textContent='Reading selected input…';
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    try {
+    if(!$('input-source').value)throw Error('Choose a stored data source or import a row-source file.');
+    const result = await api('/api/input?id=' + encodeURIComponent($('input-source').value),undefined,controller.signal); if (token !== inputToken) return;
+    if(!Number.isFinite(result.first)||!Number.isFinite(result.last)||!(result.candles>0))throw Error('No closed candles are available for this input. Choose another stored coin/timeframe.');
     metadata = result; applyPeriod(); $('input-status').textContent = `${result.symbol} · ${result.timeframe} · ${result.candles.toLocaleString()} candles · ${new Date(result.first).toISOString().slice(0,10)} to ${new Date(result.last).toISOString().slice(0,10)} · ${result.feature_columns} stored feature columns`;
     $('input-heading').textContent = `${result.symbol} · ${result.timeframe} · SPOT RESEARCH`;
     $('memory-batch').hidden=result.mode!=='memory';
@@ -329,7 +345,9 @@
     const coverage = $('input-coverage'); coverage.replaceChildren(); node('p', result.note, coverage);
     const t = node('table', undefined, node('div', undefined, coverage, {class: 'scroll'})); let tr = node('tr', undefined, t); ['Context history',result.mode==='memory'?'Rows in recent preview':'Stored rows'].forEach(v=>node('th',v,tr));
     Object.entries(result.context_rows).forEach(([key,count]) => { const r=node('tr',undefined,t); node('td',key,r); node('td',count.toLocaleString(),r); });
-    if (model) renderBranches(); renderFields(); $('run-strategy').disabled = running;
+    if (model) renderBranches(); renderFields();
+    } catch(e){if(token===inputToken){metadata=null;inputError=e.name==='AbortError'?'Selected data did not load within 20 seconds. Retry loading data.':e.message;$('input-status').textContent=inputError;error(inputError);}}
+    finally {clearTimeout(timer);if(token===inputToken){inputLoading=false;syncRunState();}}
   }
   function download(value, name) { const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})); const a=node('a',undefined,document.body,{href:url,download:name});a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000); }
   async function loadReport(id) {
@@ -386,12 +404,13 @@
   $('load-report').onclick = guard(() => loadReport($('saved-report').value));
   $('use-report-config').onclick = guard(() => { setModel(currentReport.config);$('replay-period').value='custom';applyPeriod();reportFields=new Set(currentReport.report_fields||[]);renderFields();for(const [id,key] of [['replay-since','since'],['replay-until','until']])$(id).value=currentReport.contract[key]===null?'':new Date(currentReport.contract[key]).toISOString().slice(0,16);$('strategy-title').scrollIntoView({behavior:'smooth'}); });
   $('pin-baseline').onclick = guard(async () => { const saved=await api('/api/config',{config:currentReport.config});await refreshCatalog();$('baseline-preset').value=saved.key;$('run-status').textContent='Report strategy selected as baseline. It will replay on the same inputs and costs as your next run.'; });
+  $('retry-input').onclick=guard(loadInput);
   $('run-strategy').onclick = guard(async () => {
     const config=configuration();const baseline=catalog.configurations.find(c=>c.key===$('baseline-preset').value)?.config;
     const date=id=>$(id).value?Date.parse($(id).value+'Z'):null;
-    running=true;$('run-status').textContent='Starting replay…';$('run-strategy').disabled=true;$('run-progress').hidden=false;
+    running=true;syncRunState();$('run-status').textContent='Starting replay…';$('run-strategy').disabled=true;$('run-progress').hidden=false;
     try { const body={config,baseline_config:baseline,input_id:$('input-source').value,since:date('replay-since'),until:date('replay-until'),report_fields:[...reportFields]};if(metadata.mode==='memory'){body.symbols=[...$('memory-coins').selectedOptions].map(o=>o.value);if(!body.symbols.length)throw Error('Select at least one coin to replay.');}$('batch-results').replaceChildren();const job=await api('/api/run',body);await poll(job.id); }
-    finally { running=false;$('run-strategy').disabled=!metadata;$('run-progress').hidden=true; }
+    finally { running=false;syncRunState();$('run-progress').hidden=true; }
   });
   guard(async () => {
     await refreshCatalog();let draft;try{draft=JSON.parse(localStorage.getItem(draftKey));previousDraft=JSON.parse(localStorage.getItem(previousDraftKey));}catch(_){}

@@ -33,8 +33,15 @@ def main():
                 browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
                 page=browser.new_page(viewport=dict(width=1400,height=1000));errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 try:
+                    page.route('**/api/input?**',lambda route:route.fulfill(status=503,content_type='application/json',body=json.dumps({'error':'Stored input temporarily busy'})))
                     page.goto(f'http://127.0.0.1:{server.server_port}/')
+                    expect(page.locator('#run-ready')).to_contain_text('Stored input temporarily busy')
+                    expect(page.locator('#run-strategy')).to_be_disabled()
+                    expect(page.locator('#retry-input')).to_be_visible()
+                    page.unroute('**/api/input?**')
+                    page.locator('#retry-input').click()
                     expect(page.locator('#run-strategy')).to_be_enabled()
+                    expect(page.locator('#run-ready')).to_contain_text('Ready to run')
                     # Search is inside the opened field dropdown, with Escape support.
                     picker=page.locator('.predicate').first.locator('.field-dropdown')
                     picker.locator('summary').click();picker.get_by_role('searchbox',name='Search fields').fill('RSI')
@@ -76,12 +83,15 @@ def main():
                     expect(page.locator('#trades tr')).to_have_count(3)
                     page.locator('#add-trailing-sell').click()
                     trail=page.locator('#branches-editor .branch').last
+                    expect(trail.get_by_label('Apply after BUY rule',exact=True)).to_have_values([''])
                     expect(trail.get_by_label('Trailing activation',exact=True)).to_have_value('position')
+                    trail.get_by_label('Apply after BUY rule',exact=True).select_option('buy')
                     expect(trail.locator('.predicate')).to_have_count(0)
                     expect(trail.locator('.rule-preview')).to_contain_text('No indicator condition is required')
                     page.locator('#save-config').click();expect(page.locator('#run-status')).to_contain_text('Strategy saved')
                     page.reload();expect(page.locator('#run-strategy')).to_be_enabled()
                     trail=page.locator('#branches-editor .branch').last
+                    expect(trail.get_by_label('Apply after BUY rule',exact=True)).to_have_values(['buy'])
                     expect(trail.get_by_label('Trailing activation',exact=True)).to_have_value('position')
                     trail.get_by_label('Trailing activation',exact=True).select_option('conditions')
                     expect(trail.locator('.predicate')).to_have_count(1)

@@ -28,6 +28,11 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
+def entry_applies(branch,position):
+    selected=branch.get('entry_branches')
+    return not selected or position is not None and position.get('buy_branch') in selected
+
+
 def validate_config(config):
     if not isinstance(config, dict) or config.get('version') != VERSION:
         raise ValueError('Use config version ' + VERSION)
@@ -109,7 +114,7 @@ def validate_config(config):
                 raise ValueError('Ordered comparisons require numeric operands')
 
     for branch in branches:
-        if (not isinstance(branch, dict) or not {'id', 'side', 'when'} <= set(branch) or set(branch)-{'id','side','when','action','trail','target_profit_pct','activation_timing','execution_timing'}
+        if (not isinstance(branch, dict) or not {'id', 'side', 'when'} <= set(branch) or set(branch)-{'id','side','when','action','trail','target_profit_pct','activation_timing','execution_timing','entry_branches'}
                 or not isinstance(branch.get('id'), str) or not branch['id'] or branch['id'] in ids):
             raise ValueError('Branches require unique id, side and when')
         ids.add(branch['id'])
@@ -135,6 +140,12 @@ def validate_config(config):
         from .conditional_exits import validate as validate_exits
         validate_exits(branch['when'],branch['side'])
         if strategy_stages.project(branch['when'],'activate') is None:raise ValueError('Each branch needs an Activate condition')
+    buy_ids={b['id'] for b in branches if b['side']=='BUY'}
+    for branch in branches:
+        if 'entry_branches' not in branch:continue
+        selected=branch['entry_branches']
+        if branch['side']!='SELL' or not isinstance(selected,list) or not selected or any(not isinstance(v,str) or v not in buy_ids for v in selected) or len(selected)!=len(set(selected)):
+            raise ValueError('Exit entry_branches must name one or more existing BUY branches without duplicates')
     if {b['side'] for b in branches} != {'BUY', 'SELL'}:
         raise ValueError('Provide at least one BUY and one SELL branch')
     execution = config.get('execution', {})
@@ -407,7 +418,7 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
             continue
         automatic_exit = None
         if (risk_budget is not None or standing) and position is not None and position['status']=='OPEN':
-            eligible = [b for b in standing if i>0 and rows[i-1]['close_time']+1==row['open_time'] and strategy_stages.match(memory,b,programs[b['id']],i-1,armed,set()) is True]
+            eligible = [b for b in standing if entry_applies(b,position) and i>0 and rows[i-1]['close_time']+1==row['open_time'] and strategy_stages.match(memory,b,programs[b['id']],i-1,armed,set()) is True]
             was_armed=position.get('trail_branch')
             automatic_exit = strategy_exits.walk(position,row,eligible,fee,slip,execution['intrabar_path'])
             if position.get('trail_branch') and not was_armed:
@@ -440,6 +451,9 @@ def analyze(source, config, *, since=None, until=None, report_fields=None, progr
         matches, trail_matches = [], []
         for branch in execution_branches:
             stats = diagnostics[branch['id']]
+            if not entry_applies(branch,position):
+                stats['entry_branch_suppressed']=stats.get('entry_branch_suppressed',0)+1
+                continue
             stats['evaluated'] += 1
             missing = set()
             before=branch['id'] in armed

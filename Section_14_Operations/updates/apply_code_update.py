@@ -17,7 +17,8 @@ import tempfile
 import time
 
 APP=Path('/Applications/TradingIndicator.app')
-PREFIXES=('Section_1_Global_Core/','Section_11_UI_UX/')
+PREFIXES=('Section_1_Global_Core/','Section_11_UI_UX/','Section_12_Research/ui/strategy_analyzer/')
+EXTRA_CODE={'Section_8_Decision_Engine/strategy_analyzer.py'}
 SIGNATURE='87bb82e9b2a7c3e6b8ddcba6fd532165d164ccced7e61df6d8d75b0699eadbab'
 
 
@@ -31,7 +32,7 @@ def plan(root,app,manifest):
     result=[]
     for row in manifest['files']:
         name=row['path'];relative=Path(name)
-        if relative.is_absolute() or '..' in relative.parts or not name.startswith(PREFIXES) or relative.suffix not in ('.py','.js','.html','.css'):
+        if relative.is_absolute() or '..' in relative.parts or (not name.startswith(PREFIXES) and name not in EXTRA_CODE) or relative.suffix not in ('.py','.js','.html','.css'):
             raise ValueError('Unexpected code update path: '+name)
         source=root/relative;target=resources/relative
         if source.is_symlink() or not source.resolve().is_relative_to(root.resolve()):raise ValueError('Unsafe source path')
@@ -104,7 +105,7 @@ def main():
         # cannot report this marker through the patched status module.
         checked=run([executable,'--status'],capture_output=True,timeout=90)
         status=json.loads(checked.stdout)
-        if status.get('code_revision')!=revision or status.get('formula_signature')!=SIGNATURE or not all(status.get('code_capabilities',{}).get(k) for k in ('live_ingest','async_emas')):
+        if status.get('code_revision')!=revision or status.get('formula_signature')!=SIGNATURE or not all(status.get('code_capabilities',{}).get(k) for k in ('live_ingest','async_emas','entry_exit_routing')):
             raise ValueError('Installed executable did not load compatible updated code; restoring previous files.')
         run([executable,'--data-dir',profile,'--enable-login','--no-browser'],timeout=90)
         run(['open',APP])
