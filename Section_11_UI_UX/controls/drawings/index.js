@@ -84,7 +84,7 @@ function mode(value='pointer'){
     buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===value)));
     navigation(value==='pointer');
     if(menuButton){menuButton.dataset.active=String(value!=='pointer');menuButton.title=value==='pointer'?'Drawing tools, including Fibonacci':`Drawing: ${value}. Escape cancels.`;}
-    feedback(value==='pointer'?'Select a drawing to style it.':`Click ${TOOLS[value]} ${TOOLS[value]===1?'point':'points'} on the chart. Escape cancels.`);schedule();
+    feedback(value==='extension'?'Fib extension: click A (move start), B (move end), then C (pullback end). Escape cancels.':value==='pointer'?'Select a drawing to style it.':`Click ${TOOLS[value]} ${TOOLS[value]===1?'point':'points'} on the chart. Escape cancels.`);schedule();
 }
 function market(){
     const cache=window.DataCache;if(!cache?.symbol)return;
@@ -399,8 +399,22 @@ export function mount(instance){
     chartHost=document.getElementById('chart');chartHost.tabIndex=0;
     const axisAdd=document.createElement('button');axisAdd.id='price-axis-add-line';axisAdd.type='button';axisAdd.textContent='+';axisAdd.hidden=true;
     axisAdd.setAttribute('aria-label','Add horizontal line at price');chartHost.append(axisAdd);
-    let axisAnchor=null;
-    const hideAxisAdd=()=>{axisAdd.hidden=true;axisAnchor=null;};
+    let axisAnchor=null,crosshairTime=null,axisCrosshair=false,crosshairFrame=null;
+    chart.subscribeCrosshairMove(param=>{if(param.time!=null&&!axisCrosshair)crosshairTime=param.time;});
+    const holdAxisCrosshair=()=>{
+        if(!axisAnchor)return;
+        axisCrosshair=true;
+        chart.setCrosshairPosition(axisAnchor.price,crosshairTime??axisAnchor.time,getSeries());
+    };
+    const scheduleAxisCrosshair=()=>{
+        if(crosshairFrame!==null)cancelAnimationFrame(crosshairFrame);
+        crosshairFrame=requestAnimationFrame(()=>{crosshairFrame=null;holdAxisCrosshair();});
+    };
+    const hideAxisAdd=()=>{
+        axisAdd.hidden=true;axisAnchor=null;
+        if(crosshairFrame!==null){cancelAnimationFrame(crosshairFrame);crosshairFrame=null;}
+        if(axisCrosshair){axisCrosshair=false;chart.clearCrosshairPosition();}
+    };
     chartHost.addEventListener('pointermove',event=>{
         const bounds=chartHost.getBoundingClientRect(),x=event.clientX-bounds.left,y=event.clientY-bounds.top;
         const edge=leftOffset+width;
@@ -410,8 +424,11 @@ export function mount(instance){
         Object.assign(axisAdd.style,{left:Math.max(0,edge-26)+'px',top:Math.max(0,Math.min(height-24,y-12))+'px'});
         const label='Add horizontal line at '+getSeries().priceFormatter().format(value.price);
         axisAdd.title=label;axisAdd.setAttribute('aria-label',label);
+        scheduleAxisCrosshair();
     });
     chartHost.addEventListener('pointerleave',hideAxisAdd);
+    axisAdd.addEventListener('pointerenter',()=>{holdAxisCrosshair();scheduleAxisCrosshair();});
+    axisAdd.addEventListener('pointermove',scheduleAxisCrosshair);
     axisAdd.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();});
     axisAdd.onclick=event=>{
         event.preventDefault();event.stopPropagation();
@@ -453,6 +470,7 @@ export function mount(instance){
             if(state.error)return;
             event.preventDefault();event.stopPropagation();
             const a=anchor(p.x,p.y,select.value==='volume_profile');if(!a){feedback('No candle coordinates available yet. Wait for the chart to load.');return;}draft.push(a);
+            if(select.value==='extension'&&draft.length<3)feedback(draft.length===1?'Fib extension: click B, the end of the measured move.':'Fib extension: click C, the end of the pullback. Targets project from C.');
             if(draft.length===TOOLS[select.value]){remember();drawings.push({type:select.value,anchors:draft,style:{color:'#58b9ff',width:2,pattern:'solid',fillOpacity:.1},layer:'background',locked:false,timeframes:[window.DataCache.timeframe]});selected=drawings.length-1;store();mode();}
             schedule();return;
         }

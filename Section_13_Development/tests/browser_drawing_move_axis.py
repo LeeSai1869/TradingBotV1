@@ -38,9 +38,14 @@ async def exercise(base,library):
             await page.mouse.move(pos['x']+35,pos['y']+25,steps=8);await page.mouse.up();await settle(page)
             after=await saved();assert before[index]['anchors']!=after[index]['anchors'],(kind,before[index],after[index])
         chart=await page.locator('#chart').bounding_box();before=await saved()
+        await page.evaluate('''()=>{window.axisCrosshairCalls=[];const original=Canvas.chart.setCrosshairPosition.bind(Canvas.chart);Canvas.chart.setCrosshairPosition=(price,time,series)=>{axisCrosshairCalls.push({price,time});return original(price,time,series);};}''')
+        await page.mouse.move(chart['x']+chart['width']*.6,chart['y']+180)
         await page.mouse.move(chart['x']+chart['width']-8,chart['y']+180)
         plus=page.locator('#price-axis-add-line');await plus.wait_for(state='visible')
         assert (await plus.get_attribute('aria-label')).startswith('Add horizontal line at ')
+        await plus.hover();await settle(page)
+        crosshair=await page.evaluate('axisCrosshairCalls.at(-1)')
+        assert crosshair and crosshair['time'] is not None and crosshair['price']>0,crosshair
         await plus.click();await settle(page)
         after=await saved();assert len(after)==len(before)+1 and after[-1]['type']=='horizontal'
         assert after[-1]['locked'] is False

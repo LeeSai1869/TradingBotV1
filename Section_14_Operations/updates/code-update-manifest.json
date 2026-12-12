@@ -1,5 +1,5 @@
 {
-  "version": "0.6.13",
+  "version": "0.6.14",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -11,7 +11,7 @@
     },
     {
       "path": "Section_11_UI_UX/controls/drawings/index.js",
-      "sha256": "00cfc8f7b1255dc064225fe28ead39f933b850615cf46f84270b9100a45f40d6"
+      "sha256": "5acc9b0d616368f1f96ab83e91de118b23b46cb2f20436ef3cffd94ecd071fa1"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/account_preferences.js",
