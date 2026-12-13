@@ -1,5 +1,5 @@
 {
-  "version": "0.6.18",
+  "version": "0.6.19",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -23,7 +23,7 @@
     },
     {
       "path": "Section_11_UI_UX/controls/settings/index.js",
-      "sha256": "8edde79c9f272edf1d9ed5e1067864b93557da2e46a1cfe98a7bc49eebd8da2b"
+      "sha256": "251fbeb50c95be8de3faad6b17754f809413e5d3480b5dce6af2b1d59b067eed"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/session_visibility.js",

@@ -580,6 +580,9 @@ export async function mount() {
             message.textContent='RSI levels must be between 0 and 100, with lower below upper.';return;
         }
         const next=validated(draft);
+        // Applying this display page is an explicit request to show its lines,
+        // including when an earlier eye/close action hid the whole group.
+        if(section==='features'&&item===SESSION_FEATURE&&Object.values(next.sessionBreaks.sessions).some(state=>state.visible))sessionVisibility.change(SESSION_FEATURE,'show');
         for(const [name,feature] of Object.entries(FEATURE_STYLES))if(feature.outputs.some(([key])=>next.outputs[key]?.visible))sessionVisibility.removed.delete(name);
         autoSave(accountStorage.setRemovedFeatures(sessionVisibility.removed));
         const {symbol,timeframe}=window.DataCache;
