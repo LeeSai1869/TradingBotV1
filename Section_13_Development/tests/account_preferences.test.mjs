@@ -74,3 +74,12 @@ test('a failed account load cannot overwrite existing server preferences with de
  const restored=await new AccountPreferenceStorage(memory(),'alice',request).load();
  assert.equal(new ChartPreferences(restored,'alice',{}).read('BTCUSDT','15m').ema,false);
 });
+test('account-wide removed features survive remembering another timeframe and a fresh context',async()=>{
+ const api=server(),request=api.request('alice');
+ const store=await new AccountPreferenceStorage(memory(),'alice',request).load();
+ await store.remember('BTCUSDT','5m');await store.setRemovedFeatures(new Set(['ADX']));
+ await store.remember('BTCUSDT','4h');
+ const restored=await new AccountPreferenceStorage(memory(),'alice',request).load();
+ assert.deepEqual(restored.workspace(),{symbol:'BTCUSDT',timeframe:'4h',removedFeatures:['ADX']});
+ assert.equal((await new AccountPreferenceStorage(memory(),'bob',api.request('bob')).load()).workspace(),null);
+});

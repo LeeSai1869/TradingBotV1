@@ -45,7 +45,9 @@ def validate_value(value,scope):
     text=json.dumps(value,allow_nan=False,separators=(',',':'))
     if len(text.encode())>MAX_BYTES:raise ValueError('Settings too large')
     if scope=='workspace':
-        if set(value)!={'symbol','timeframe'}:raise ValueError('Invalid chart selection')
+        if not {'symbol','timeframe'}<=set(value) or set(value)-{'symbol','timeframe','removedFeatures'}:raise ValueError('Invalid chart selection')
+        removed=value.get('removedFeatures',[])
+        if not isinstance(removed,list) or len(removed)>100 or any(not isinstance(x,str) or not 1<=len(x)<=80 or any(ord(c)<32 for c in x) for x in removed):raise ValueError('Invalid removed features')
         drawing_routes.symbol(value['symbol'])
         if value['timeframe'] not in INTERVALS:raise ValueError('Invalid chart selection timeframe')
     return text

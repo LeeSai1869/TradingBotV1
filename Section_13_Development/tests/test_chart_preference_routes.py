@@ -57,5 +57,12 @@ class ChartPreferences(unittest.TestCase):
                         {'scope':'workspace','symbol':None,'timeframe':None,'value':{'symbol':'BTC','timeframe':'bad'}}):
             with self.subTest(changes=str(changes)[:80]):self.assertEqual(self.post(**changes)[0],400)
 
+    def test_workspace_retains_account_removed_features(self):
+        value={'symbol':'BTCUSDT','timeframe':'4h','removedFeatures':['ADX','RSI']}
+        self.assertEqual(self.post(scope='workspace',symbol=None,timeframe=None,value=value)[0],200)
+        rows=self.get()[1]['preferences'];self.assertEqual(rows[0]['value']['removedFeatures'],['ADX','RSI'])
+        for removed in ['ADX',[123],['x'*81]]:
+            self.assertEqual(self.post(scope='workspace',symbol=None,timeframe=None,value={**value,'removedFeatures':removed})[0],400)
+
 
 if __name__=='__main__':unittest.main()

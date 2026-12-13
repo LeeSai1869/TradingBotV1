@@ -1,5 +1,5 @@
 {
-  "version": "0.6.17",
+  "version": "0.6.18",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -15,7 +15,7 @@
     },
     {
       "path": "Section_11_UI_UX/controls/settings/account_preferences.js",
-      "sha256": "3dcacbcf74cdb9fa123b2ef74a0f59f5eaed3c61a20151bb590880b8e305266c"
+      "sha256": "d7676f236e90dac8a55b84b0453e64862fe105c6d00cc5508fb266632551cbec"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/chart_preferences.js",
@@ -23,11 +23,11 @@
     },
     {
       "path": "Section_11_UI_UX/controls/settings/index.js",
-      "sha256": "d22ffb081651540bdcaacd179b5fc9a8f02ba468d7f60c778de4b10821e4a28d"
+      "sha256": "8edde79c9f272edf1d9ed5e1067864b93557da2e46a1cfe98a7bc49eebd8da2b"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/session_visibility.js",
-      "sha256": "0217fd4700a98303e98c57facbb3cdbeae10d0afc54a79cc3f2222ccbe543e1b"
+      "sha256": "74f6a0df37a960682f1939610c69050310dec9256af3e12502d960ed49c99ead"
     },
     {
       "path": "Section_11_UI_UX/server/android_push.py",
@@ -35,7 +35,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/chart_preference_routes.py",
-      "sha256": "a06734045a27e67aedd8b2d90077e5df740adb4c832e83b3c218576b7bc960e0"
+      "sha256": "1065c0cd8319c0f1f924034af24dd5ef351ae1a84f467df9d71c427e4d021daf"
     },
     {
       "path": "Section_11_UI_UX/server/child_environment.py",
@@ -91,7 +91,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/styles.css",
-      "sha256": "b766e9293190bb0fed7cc9492d2bf8697a88d0b2816ad1e610648fa160de414d"
+      "sha256": "e4f34b20eb019e31dc86995caf67d74a81909c137f87df1228d392d4df97d96a"
     },
     {
       "path": "Section_12_Research/cli/strategy_analyzer_workspace.py",

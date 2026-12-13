@@ -88,6 +88,7 @@ function changeDisplayedFeature(feature,action){
     const next=action==='hide'||action==='show'&&!saved.hiddenFeatures?.[feature]?.length?saved:changeFeature(saved,feature,action);
     saved=next;apply();window.dispatchEvent(new Event('chart-settings-change'));
     if(action==='remove')persistChart();
+    if(action==='remove'||action==='show')autoSave(accountStorage.setRemovedFeatures(sessionVisibility.removed));
     requestAnimationFrame(()=>{
         const row=[...document.querySelectorAll('.feature-legend-row,.indicator-pane-header')].find(node=>node.dataset.feature===feature);
         (row?.querySelector('[data-feature-toggle]')||document.querySelector('#feature-legend button'))?.focus();
@@ -525,6 +526,7 @@ export async function mount() {
     let browserStorage=null;try{browserStorage=window.localStorage;}catch{}
     accountStorage=await new AccountPreferenceStorage(browserStorage,window.AppSession.username).load();
     try{sessionVisibility=new SessionVisibility(window.sessionStorage,window.AppSession.username);}catch{}
+    sessionVisibility.removed=new Set(accountStorage.workspace()?.removedFeatures||[]);
     preferences=new ChartPreferences(accountStorage,window.AppSession.username,saved);
     if(accountStorage.loadError)persistenceStatus('Saved settings could not be loaded — reopen the chart to retry.');
     restoreChart();window.DataCache.subscribe(restoreChart);
@@ -578,6 +580,8 @@ export async function mount() {
             message.textContent='RSI levels must be between 0 and 100, with lower below upper.';return;
         }
         const next=validated(draft);
+        for(const [name,feature] of Object.entries(FEATURE_STYLES))if(feature.outputs.some(([key])=>next.outputs[key]?.visible))sessionVisibility.removed.delete(name);
+        autoSave(accountStorage.setRemovedFeatures(sessionVisibility.removed));
         const {symbol,timeframe}=window.DataCache;
         if(persist)try{save.disabled=true;message.textContent='Saving settings…';await preferences.write(symbol,timeframe,next,saveScope.value);saveFailed=false;persistenceStatus('Settings saved');}
         catch{message.textContent='Could not save account settings. Please retry.';return;}
@@ -593,7 +597,7 @@ export async function mount() {
         scope='';restoreChart();window.dispatchEvent(new Event('chart-settings-change'));
     };
     gear.onclick = () => {
-        draft = structuredClone(saved); selectedCoins.clear(); saveScope.value="chart"; message.textContent = `${window.DataCache.symbol} · ${window.DataCache.timeframe} · Loaded: ${preferences.resolve(window.DataCache.symbol,window.DataCache.timeframe).scope} settings`; render(); dialog.showModal();
+        draft = sessionVisibility.applyRemoved(saved); selectedCoins.clear(); saveScope.value="chart"; message.textContent = `${window.DataCache.symbol} · ${window.DataCache.timeframe} · Loaded: ${preferences.resolve(window.DataCache.symbol,window.DataCache.timeframe).scope} settings`; render(); dialog.showModal();
         tabs.querySelector('[aria-selected="true"]').focus();
         if (section === "coins" && admin.isAdmin()) void loadRegistry();
         void admin.load().then(() => {
@@ -608,6 +612,7 @@ export async function mount() {
     window.addEventListener('feature-visibility-change',event=>{
         const feature=FEATURE_STYLES[event.detail.feature];if(!feature)return;
         sessionVisibility.change(event.detail.feature,event.detail.visible===true?'show':'hide');
+        if(event.detail.visible===true)autoSave(accountStorage.setRemovedFeatures(sessionVisibility.removed));
         if(event.detail.visible===true){for(const [key] of feature.outputs)saved.outputs[key].visible=true;delete saved.hiddenFeatures[event.detail.feature];}
         apply();window.dispatchEvent(new Event('chart-settings-change'));
         persistChart();

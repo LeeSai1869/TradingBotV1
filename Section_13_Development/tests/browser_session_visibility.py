@@ -28,6 +28,16 @@ async def exercise(base,library):
         assert await page.evaluate('Composer.config.ema.periods.length')==0
         await page.evaluate("window.dispatchEvent(new CustomEvent('feature-legend-action',{detail:{feature:'EMA',action:'show'}}))")
         assert await page.evaluate('Composer.config.ema.periods.length')>0
+        await page.evaluate("window.dispatchEvent(new CustomEvent('feature-visibility-change',{detail:{feature:'ADX',visible:true}}))")
+        await page.locator('.indicator-pane-header[data-feature=ADX]').wait_for()
+        await page.evaluate("window.dispatchEvent(new CustomEvent('feature-legend-action',{detail:{feature:'ADX',action:'remove'}}))")
+        await page.wait_for_function("!document.querySelector('.indicator-pane-header[data-feature=ADX]')")
+        await page.select_option('#interval','1m');await page.wait_for_function("!DataCache.loading && DataCache.timeframe==='1m'")
+        assert await page.evaluate('Composer.config.featureStyles.adx.visible') is False
+        await page.evaluate('sessionStorage.clear()')
+        await page.reload();await sign_in(page,'user');await page.wait_for_function('Composer?.mounted && !DataCache.loading')
+        assert await page.evaluate('Composer.config.featureStyles.adx.visible') is False
+        assert await page.locator('#feature-legend').evaluate("n=>getComputedStyle(n).scrollbarWidth==='none'")
         assert not errors,errors
         await browser.close()
         print('PASS: hidden EMA survives timeframe changes and page reload; explicit show restores selected periods.')

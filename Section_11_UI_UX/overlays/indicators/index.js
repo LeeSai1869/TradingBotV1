@@ -93,10 +93,16 @@ function create(feature){
     return state;
 }
 function remove(state){
-    state.header?.remove();if(state.pane){const node=state.pane.getHTMLElement();if(node)observer.unobserve(node);chart.removePane(state.pane.paneIndex());}
-    else for(const line of state.lines.values())chart.removeSeries(line);
+    state.header?.remove();
+    const node=state.pane?.getHTMLElement();if(node)observer.unobserve(node);
+    // removePane only detaches the pane in Lightweight Charts 5.2.1. Its
+    // series remain registered in the shared time scale until removeSeries.
+    for(const line of state.lines.values())chart.removeSeries(line);
+    const remaining=node?chart.panes().find(pane=>pane.getHTMLElement()===node):null;
+    if(remaining&&remaining.paneIndex()>0)chart.removePane(remaining.paneIndex());
     groups.delete(state.feature);
 }
+
 function levels(state){
     if(!['RSI','ADX'].includes(state.feature))return;
     const line=state.lines.get(state.feature==='ADX'?'adx':'rsi');for(const level of state.levels)line.removePriceLine(level);

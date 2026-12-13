@@ -30,7 +30,7 @@ test('one initial request carries candles, features and decisions together',asyn
     const c=cache(); const calls=[];
     c._fetchPage=async(...args)=>{calls.push(args);return {bars:[bar(60,{adcn:{signal_type:'BUY'}})],next_before:null};};
     await c.loadInitial('BTCUSDT','1m');
-    assert.equal(calls.length,1); assert.equal(calls[0][2],1000);
+    assert.equal(calls.length,1); assert.equal(calls[0][2],300);
     assert.equal(c.bars[0].features.ema50,10);
     assert.equal(c.bars[0].adcn.signal_type,'BUY');
     assert.equal(c.latestBar,c.bars[0]);
@@ -196,7 +196,8 @@ test('deletion observed by an older request reloads instead of merging old cache
 
 test('a busy stored-bar response is retried without losing the initial chart load',async()=>{
     let calls=0;
-    const c=cache(async()=>{
+    const c=cache(async url=>{
+        if(!url.startsWith('/api/bars?'))return {status:200,ok:true,json:async()=>page([])};
         calls++;
         return calls===1?{status:503,ok:false,json:async()=>({error:'Market data is busy'})}
             :{status:200,ok:true,json:async()=>page([60,120])};
@@ -211,7 +212,7 @@ test('ordinary refresh polls two bars and periodically reconciles replayed windo
     c._fetchPage=(symbol,tf,limit)=>{calls.push(limit);return Promise.resolve(page([100,101]));};
     await c.loadInitial('BTCUSDT','1m');
     for(let i=0;i<12;i++)await c.refreshStored();
-    assert.equal(calls[0],1000);
+    assert.equal(calls[0],300);
     assert.deepEqual(calls.slice(1,12),Array(11).fill(2));
     assert.equal(calls[12],1000);
     assert.equal(c.bars.length,2);

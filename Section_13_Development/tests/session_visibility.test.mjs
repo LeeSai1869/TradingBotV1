@@ -16,3 +16,11 @@ test('session hide survives timeframe/symbol restores without altering selected 
  restored.change('EMA','show');assert.equal(restored.apply(base).outputs.ema50.visible,true);
  assert.equal(restored.apply(base).outputs.ema50.color,'#123abc');
 });
+test('removed features override another timeframe until explicitly re-enabled',()=>{
+ const state=new SessionVisibility();const base={outputs:migrateStyles(),hiddenFeatures:{},hud:{visible:true}};
+ base.outputs.adx.visible=true;state.change('ADX','remove');
+ assert.equal(state.apply(base).outputs.adx.visible,false);
+ assert.equal(base.outputs.adx.visible,true);
+ assert(!state.apply(base).hiddenFeatures.ADX,'removed features do not retain a hidden legend row');
+ state.change('ADX','show');assert.equal(state.apply(base).outputs.adx.visible,true);
+});

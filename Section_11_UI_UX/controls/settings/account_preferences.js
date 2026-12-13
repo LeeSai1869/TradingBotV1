@@ -78,5 +78,6 @@ export class AccountPreferenceStorage {
         return this.send(key,{remove:true});
     }
     workspace(){try{return JSON.parse(this.getItem(this.workspaceKey));}catch{return null;}}
-    remember(symbol,timeframe){return this.setItem(this.workspaceKey,JSON.stringify({symbol,timeframe}));}
+    remember(symbol,timeframe){return this.setItem(this.workspaceKey,JSON.stringify({...this.workspace(),symbol,timeframe}));}
+    setRemovedFeatures(features){const value=this.workspace();if(!value)return Promise.resolve();return this.setItem(this.workspaceKey,JSON.stringify({...value,removedFeatures:[...features]}));}
 }
