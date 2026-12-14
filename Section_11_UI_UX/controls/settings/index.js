@@ -11,6 +11,7 @@ import {normalizeSessionBreaks,ZONES,SESSIONS,SESSION_FEATURE} from '../../overl
 import {normalizeCandleStyle} from './candle_style.js';
 import {SessionVisibility} from './session_visibility.js';
 let sessionVisibility=new SessionVisibility();
+import {levelSnapshot,LEVELS as LIQUIDITY_LEVELS} from '../../overlays/chart_liquidity/model.js';
 import {ChartPreferences} from './chart_preferences.js';
 import {AccountPreferenceStorage} from './account_preferences.js';
 export const name = "settings";
@@ -44,7 +45,7 @@ let section = "general", item = "Chart", registry = null, registryError = "";
 const selectedCoins = new Set();
 const sections = {
     general: ["Chart", "Account"], inputs: ["Overview"],
-    features: [ "Sessions & Daily Separator", "ADCN Memory", "EMA", "WMA", "RSI", "ADX", "DI", "ATR", "Volume", "Volume Profile", "VWAP", "Market Structure", "Support / Resistance", "FVG", "Order Blocks", "Liquidity", "Confidence", "Opportunity", "Momentum Indicator"],
+    features: [ "Sessions & Daily Separator", "ADCN Memory", "EMA", "WMA", "RSI", "ADX", "DI", "ATR", "Volume", "Volume Profile", "VWAP", "Market Structure", "Support / Resistance", "FVG", "Order Blocks", "Liquidity", "Chart liquidity", "Confidence", "Opportunity", "Momentum Indicator"],
     notifications:["Delivery"], sounds:["Audio"], hud: ["Comparison"], candles: ["Display"], timeframes: ["Downloads"],
     coins: ["Approved", "Inactive", "Disapproved", "Ineligible", "Pending", "Staged"],
 };
@@ -223,6 +224,11 @@ function renderFeature() {
     }
     if (item === "EMA") toggle("Show EMA", "ema");
     else if(item!=='Liquidity')note(`${item} reads the same combined stored bars as the chart. Missing values remain blank until calculated.`);
+    if(item==='Chart liquidity'){
+        note('Candle-inferred references from the latest closed candle on the selected timeframe. These are existing prior-window, internal and external high/low measurements—not observed orders, measured stop quantities or a persistent equal-high/low pool map. Rays begin when that candle closes. Off-scale levels do not force autoscale. Select a different timeframe to inspect its levels; no additional feed is started.');
+        const data=window.DataCache,snapshot=levelSnapshot({...data,bars:data.renderBars},Object.fromEntries(LIQUIDITY_LEVELS.map(([key])=>[key,{...draft.outputs[key],visible:true}])));
+        note(snapshot.status==='ready'?`Stored ${data.timeframe} references, known at ${new Date(snapshot.availableMs).toISOString()}: `+snapshot.levels.map(level=>`${level.label}: ${level.price}`).join(' · '):snapshot.status);
+    }
     if(item==='Liquidity')note('Observed Binance USDT perpetual orders in USDT, shown against spot candles. The independent recorder must be running. Depth is cancellable and snapshot-limited; stale books are hidden. Hover bands for amounts. This is not a liquidation-position estimate. Collection starts now; no candle-derived history is substituted.');
     if(item==='Confidence')note('Directional evidence scores /100, not win probabilities. Missing evidence reduces coverage; below 75% coverage is insufficient. Continuation and reversal evidence are separate. Each side selects its setup from candle geometry and price context, not from a BUY/SELL bonus. Closed chart timeframe only; signals are unchanged.');
     if(item==='Opportunity')note('Up to three opportunity bands per side, not promised profit. Narrow source cores retain bounds; broad zones remain context. Isolated references get explicitly modeled, price-capped bands. Returns span the near and far edges. Amounts are relative to the fixed decision-candle price; legacy invalidation and reward/risk are auxiliary model estimates; fees/slippage are assumptions and funding is excluded. Missing targets remain absent.');

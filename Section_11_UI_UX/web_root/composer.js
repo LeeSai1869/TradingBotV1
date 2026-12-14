@@ -8,6 +8,7 @@ import * as sessionBreaks from '../overlays/session_breaks/index.js';
 import * as candles from "../overlays/candles/index.js";
 import * as volumeProfile from "../overlays/volume_profile/index.js";
 import * as opportunity from '../overlays/opportunity/index.js';
+import * as chartLiquidity from '../overlays/chart_liquidity/index.js';
 import * as liquidity from "../overlays/liquidity/index.js";
 import * as zones from "../overlays/zones/index.js";
 import * as structureTags from "../overlays/structure_tags/index.js";
@@ -29,7 +30,7 @@ import * as alertsControl from "../controls/alerts/index.js";
 import * as workspaceControl from "../controls/workspace/index.js";
 import * as settingsControl from "../controls/settings/index.js";
 
-const VISUALS = [candles, sessionBreaks, pivotResearch, markers, structureTags, ema50, indicators, zones, volumeProfile, liquidity, opportunity, candleDetails];
+const VISUALS = [candles, sessionBreaks, pivotResearch, markers, structureTags, ema50, indicators, zones, volumeProfile, chartLiquidity, liquidity, opportunity, candleDetails];
 const PANELS = [];
 
 const Composer = {

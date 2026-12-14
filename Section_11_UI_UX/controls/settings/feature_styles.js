@@ -14,6 +14,9 @@ export const FEATURE_STYLES = {
         ['liquidity_asks','Resting perpetual asks','#ef5350','profile'],
         ['liquidity_heatmap','Observed depth heatmap','#748298','profile'],
     ]},
+    'Chart liquidity': {connected:true,outputs:[
+        ...['prior','internal','external'].flatMap(group=>['high','low'].map(side=>[`chart_liquidity_${group}_${side}`,`${group==='prior'?'Prior-window':group==='internal'?'Internal':'External'} ${side}`,side==='high'?'#ef5350':'#26a69a','liquidityLevel'])),
+    ]},
     'Order Blocks': {connected:true,outputs:[
         ...['1h','4h'].flatMap(tf=>['ob','breaker'].flatMap(kind=>['bull','bear'].map(side=>[`strict_${tf}_${side}_${kind}_zones`,`${tf.toUpperCase()} Strict ${side==='bull'?'bullish':'bearish'} ${kind==='ob'?'order blocks':'breakers'}`,side==='bull'?'#26a69a':'#ef5350','zone']))),
         ...['normal','strict'].flatMap(level=>['ob','breaker'].flatMap(kind=>['bull','bear'].map(side=>[`${level}_${side}_${kind}_zones`,`${level==='strict'?'Strict ':''}${side==='bull'?'Bullish':'Bearish'} ${kind==='ob'?'order blocks':'breakers'}`,side==='bull'?'#26a69a':'#ef5350','zone']))),

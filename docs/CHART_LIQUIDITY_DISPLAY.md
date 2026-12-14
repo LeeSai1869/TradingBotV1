@@ -1,0 +1,13 @@
+# Existing chart-derived liquidity references
+
+Code update 0.6.22 adds **Settings → Features → Chart liquidity** independently of the existing **Liquidity** perpetual-book display. Six controls expose the existing prior-window, internal and external high/low measurements. It is initially disabled, so existing selections/styles/layouts are retained. Select the wanted outputs and save normally, optionally as Default for all charts.
+
+This first display uses the selected chart timeframe. A 5m reference is labeled 5m; changing to 4h uses that chart's stored 4h values. It does not simultaneously fetch higher-timeframe levels. No new feed, SQL read, feature calculation, replay, subscription, strategy rule or order-book series is added. It consumes the existing unified chart packet and uses a native chart primitive, which adds no timestamps to the shared time axis. An unchanged snapshot does not request another redraw.
+
+The latest closed, non-provisional candle must have current formula-version 3 features and matching instrument/timeframe identity. Missing/masked/non-finite levels remain unavailable; the display never searches older rows to pretend a missing latest value is current. Each reference ray begins at the source candle's close, when current-window measurements are known. It is not drawn backward across historical candles. Panning entirely before that point hides the rays. These are rolling candle-derived references, not observed orders or measured stop quantities.
+
+Rays do not influence autoscaling. Distant 4h/1d external extrema can legitimately be far outside the current price range. The compact status shows how many levels are in view. The Chart liquidity settings page lists all available stored reference prices and their known-at UTC time, including off-scale values. Matching prices/styles combine their labels; dense labels are separated while connectors retain the exact price coordinate.
+
+This is not a persistent multi-swing equal-high/low pool map or multi-timeframe confluence engine. The existing equal-high/low flags are adjacent-candle comparisons, so they are not relabeled as confirmed pools. Persistent pools, sweep lifecycles and simultaneous higher-timeframe display require a separately specified analytical layer. Spot, additional futures venues and ETFs remain deferred.
+
+Tests cover closed-candle timing, exact price preservation, invalid values, identity isolation, no stale fallback, label spacing, historical-viewport exclusion, UI enable/save/reload/hide/show, no added read on enable, and preservation of account-wide defaults and view state.

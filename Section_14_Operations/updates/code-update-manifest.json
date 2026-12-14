@@ -1,5 +1,5 @@
 {
-  "version": "0.6.21",
+  "version": "0.6.22",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -22,12 +22,24 @@
       "sha256": "d51143128264aac29c0eee8e63088bac7b6f5a415027e271fb3401e2090b5e5a"
     },
     {
+      "path": "Section_11_UI_UX/controls/settings/feature_styles.js",
+      "sha256": "2257020d557875f4ae95bf9adfab09ea38471885f33bcd45c0525f4c447a531a"
+    },
+    {
       "path": "Section_11_UI_UX/controls/settings/index.js",
-      "sha256": "dbee1358d16c87440bd949684017d8afe9936b4a088f0bbf154564f576d8746d"
+      "sha256": "c5f73f88a25660dbe803980827a75e45b30ceceb2c0e36225e41727e291089a2"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/session_visibility.js",
       "sha256": "74f6a0df37a960682f1939610c69050310dec9256af3e12502d960ed49c99ead"
+    },
+    {
+      "path": "Section_11_UI_UX/overlays/chart_liquidity/index.js",
+      "sha256": "8f6f3e3fc683324fc252bee47d14ab62f242fd03d0b34ebf6511d7bacb3645c1"
+    },
+    {
+      "path": "Section_11_UI_UX/overlays/chart_liquidity/model.js",
+      "sha256": "e7578f56f5136ef5ff81039d7e322ad725d2d8449355cbf8c0bb3fba20a0446f"
     },
     {
       "path": "Section_11_UI_UX/server/android_push.py",
@@ -87,7 +99,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/composer.js",
-      "sha256": "a1cda8d50a6e2fc0b740d68a821216372634111fc841f3d57c705ff1d40fe045"
+      "sha256": "a987c8b343e92cfeb0a51084ef4e30a60fd5e2dbb466a80c76fabf7d1d8d23bc"
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
@@ -95,7 +107,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/styles.css",
-      "sha256": "e4f34b20eb019e31dc86995caf67d74a81909c137f87df1228d392d4df97d96a"
+      "sha256": "c28de3f35bbdd82cf77ceabc2d181e6575cda5cde4aa58aeeede294c40beb546"
     },
     {
       "path": "Section_12_Research/cli/strategy_analyzer_workspace.py",
