@@ -42,3 +42,13 @@ class ZoneAudit(unittest.TestCase):
         self.assertEqual(value['active_snapshot_zone_count'],0)
         self.assertEqual(value['recent_lifecycle']['unreadable_event_values'],1)
         self.assertTrue(value['source_coverage']['4h']['checkpoint_matches_latest'])
+
+    def test_nan_and_infinity_are_unavailable_in_strict_json_not_fabricated_prices(self):
+        value=self.check({'a':{'low':float('nan'),'high':1},'b':{'low':.9,'high':float('inf')}},
+            '[{"id":"retired","removed":true,"before":{"low":NaN,"high":Infinity}},{"id":"other","low":-Infinity,"high":2}]',None)
+        self.assertEqual(value['unavailable_snapshot_bounds_count'],2)
+        self.assertGreaterEqual(value['non_finite_values_count'],4)
+        self.assertTrue(value['recent_lifecycle']['nonstandard_json_event_rows'])
+        self.assertIsNone(value['unavailable_snapshot_zones'][0]['low'])
+        self.assertTrue(any(item['kind']=='NaN' for item in value['non_finite_values']))
+        json.dumps(value,allow_nan=False)

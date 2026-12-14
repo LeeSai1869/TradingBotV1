@@ -16,9 +16,21 @@ def stamp(ms):
     try:return datetime.datetime.fromtimestamp(ms/1000,datetime.timezone.utc).isoformat()
     except (OverflowError,OSError,ValueError):return None
 
-def decoded(value,kind,default):
+def printable(value,path='',issues=None):
+    issues=[] if issues is None else issues
+    if isinstance(value,float) and not math.isfinite(value):
+        issues.append({'path':path,'kind':'NaN' if math.isnan(value) else 'Infinity' if value>0 else '-Infinity'})
+        return None
+    if isinstance(value,dict):return {key:printable(item,path+'.'+str(key) if path else str(key),issues) for key,item in value.items()}
+    if isinstance(value,list):return [printable(item,path+'['+str(i)+']',issues) for i,item in enumerate(value)]
+    return value
+
+def decoded(value,kind,default,constants=None):
     if not isinstance(value,(str,bytes,bytearray)):return default
-    try:result=json.loads(value)
+    def constant(name):
+        if constants is not None:constants.append(name)
+        return {'NaN':float('nan'),'Infinity':float('inf'),'-Infinity':float('-inf')}[name]
+    try:result=json.loads(value,parse_constant=constant)
     except (ValueError,UnicodeError):return default
     return result if isinstance(result,kind) else default
 
@@ -48,6 +60,8 @@ def main():
             valid=[(identity,z) for identity,z in zones.items() if isinstance(z,dict) and finite(z.get('low')) and finite(z.get('high')) and z['high']>z['low']]
             ordered=sorted(valid,key=lambda item:abs(((item[1]['low']+item[1]['high'])/2)-price))
             report['unavailable_snapshot_bounds_count']=len(zones)-len(valid)
+            valid_ids={identity for identity,_ in valid}
+            report['unavailable_snapshot_zones']=[{'id':identity,**{key:z.get(key) for key in ('side','low','high','institutional')}} for identity,z in zones.items() if identity not in valid_ids and isinstance(z,dict)][:12]
             report['active_snapshot_zone_count']=len(zones)
             report['nearest_snapshot_zones']=[{'id':identity,**{k:z.get(k) for k in ('side','low','high','institutional')}} for identity,z in ordered[:12]]
         repair_columns={r[1] for r in features.execute('PRAGMA table_xinfo(feature_replay_jobs)')}
@@ -57,16 +71,20 @@ def main():
         columns={r[1] for r in features.execute('PRAGMA table_xinfo(features)')}
         if 'sr_zone_events' in columns:
             rows=features.execute('SELECT open_time,sr_zone_events FROM features WHERE symbol=? AND interval=? ORDER BY open_time DESC LIMIT 150',(symbol,args.interval)).fetchall()
-            missing=sum(value is None for _,value in rows);transitions=[];unreadable=0
+            missing=sum(value is None for _,value in rows);transitions=[];unreadable=0;nonstandard=[];scanned=0
             for opened,value in rows:
                 if value is None:continue
-                events=decoded(value,list,None)
+                scanned+=1;constants=[]
+                events=decoded(value,list,None,constants)
+                if constants:nonstandard.append({'candle_utc':stamp(opened),'constants':sorted(set(constants))})
                 if events is None:unreadable+=1;continue
                 for event in reversed(events):
                     if not isinstance(event,dict):unreadable+=1;continue
                     old=event.get('before');old=old if isinstance(old,dict) else {}; transitions.append({'candle_utc':stamp(opened),'id':event.get('id'),'removed':bool(event.get('removed')),'side':event.get('side',old.get('side')),'low':event.get('low',old.get('low')),'high':event.get('high',old.get('high')),'institutional':event.get('institutional',old.get('institutional'))})
                 if len(transitions)>=20:break
-            report['recent_lifecycle']={'window_rows':len(rows),'raw_missing_event_rows':missing,'unreadable_event_values':unreadable,'latest_transitions':transitions[:20]}
+            report['recent_lifecycle']={'window_rows':len(rows),'scanned_event_rows':scanned,'nonstandard_json_event_rows':nonstandard,'raw_missing_event_rows':missing,'unreadable_event_values':unreadable,'latest_transitions':transitions[:20]}
+    issues=[];report=printable(report,issues=issues)
+    report['non_finite_values_count']=len(issues);report['non_finite_values']=issues[:30]
     print(json.dumps(report,indent=2,allow_nan=False))
 
 if __name__=='__main__':
