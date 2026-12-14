@@ -1,5 +1,5 @@
 {
-  "version": "0.6.19",
+  "version": "0.6.20",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -38,6 +38,10 @@
       "sha256": "1065c0cd8319c0f1f924034af24dd5ef351ae1a84f467df9d71c427e4d021daf"
     },
     {
+      "path": "Section_11_UI_UX/server/chart_staging.py",
+      "sha256": "cb365af9d2bea96fac29552202141e67bbb0f52e93d727bba7e5ad91ae64b5e1"
+    },
+    {
       "path": "Section_11_UI_UX/server/child_environment.py",
       "sha256": "60a53fb8f97b22591108a54d7f0dcd17a3c0fb5aae51f7c45efe2a93425814fe"
     },
@@ -63,7 +67,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/routes.py",
-      "sha256": "9f1a571158ec150208f6152ee5b7d1635fd45fb0ab5fa16d19a1bb0111615312"
+      "sha256": "50b5176e657284fd4e85772cdd508f9cb9ddfa7e85fab79a2e8fefc665ae40a3"
     },
     {
       "path": "Section_11_UI_UX/server/strategy_recovery.py",
@@ -75,7 +79,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/ui_server.py",
-      "sha256": "d40eceafaff24acd762825f40ccaac30b71131938d176288de3e39a6756732f0"
+      "sha256": "e15304c7fb9a60e5f0ea2cfe5391da6ab8d72c92667dac7f08a6864fc5ee3fd0"
     },
     {
       "path": "Section_11_UI_UX/web_root/app.js",
@@ -87,7 +91,7 @@
     },
     {
       "path": "Section_11_UI_UX/web_root/data_cache.js",
-      "sha256": "f4723d907dc4adb9364c219bd73db519f6172bd148e5c65996c248e78e779a33"
+      "sha256": "9778645ef5021cd404d4f964a6696f7f238939b1d57031b71572ff02a64e6d2b"
     },
     {
       "path": "Section_11_UI_UX/web_root/styles.css",
@@ -115,7 +119,7 @@
     },
     {
       "path": "Section_1_Global_Core/memory_storage/Storage/db.py",
-      "sha256": "7691a2cc5015b55045e18cdcc18770724d663036440fed41770d92936d74ea21"
+      "sha256": "8b54768c227861c60d34756d2653972612db13d12d7a895e3404375beb2f9159"
     },
     {
       "path": "Section_1_Global_Core/memory_storage/Storage/ema_reads.py",

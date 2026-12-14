@@ -155,7 +155,7 @@ const DataCache = {
                 if (!response.ok) throw new Error(packet.error || `Stored bars: HTTP ${response.status}`);
                 this._validatePacket(packet,symbol,timeframe);
                 if(qs.has('defer_overlays'))packet.overlay_query=qs.toString();
-                if(qs.has('defer_analysis'))packet.analysis_query=qs.toString();
+                if(qs.has('defer_analysis')){const analysis=new URLSearchParams(qs);if(packet.analysis_token)analysis.set('analysis_token',packet.analysis_token);packet.analysis_query=analysis.toString();}
                 return packet;
             } catch (error) {
                 if(generation!==this._reloadGeneration)throw error;

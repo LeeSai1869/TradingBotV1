@@ -145,8 +145,8 @@ class Handler(SimpleHTTPRequestHandler):
         if isinstance(obj,dict) and isinstance(obj.get('timings'),dict):
             total=obj['timings'].get('total_ms',0);encoding=(time.monotonic()-started)*1000
             if total+encoding>=500:
-                logging.warning('[chart-load] %s %s %s core=%.1fms response=%.1fms encoding=%.1fms bytes=%d reads=%s',
-                    urlparse(self.path).path,obj.get('symbol'),obj.get('interval'),
+                logging.warning('[chart-load] at=%s %s %s %s core=%.1fms response=%.1fms encoding=%.1fms bytes=%d reads=%s',
+                    time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),urlparse(self.path).path,obj.get('symbol'),obj.get('interval'),
                     obj['timings'].get('core_ms',0),total,encoding,len(body),obj.get('read_timings',{}))
         self.send_response(status)
         self.send_header("Vary", "Accept-Encoding")

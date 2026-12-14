@@ -8,7 +8,7 @@ from urllib.parse import urlparse, parse_qs
 from Section_1_Global_Core.memory_storage.Storage import db
 from Section_1_Global_Core import data_policy
 
-from . import queries, hud, drawing_routes, volume_profile, liquidity, price_change, local_workspaces, chart_preference_routes, desktop_native
+from . import chart_staging, queries, hud, drawing_routes, volume_profile, liquidity, price_change, local_workspaces, chart_preference_routes, desktop_native
 from . import live_candle, admin_routes, alert_routes, mobile_routes, event_routes
 from .settings_catalog import read_coin_catalog
 
@@ -137,12 +137,18 @@ def handle_get(path, raw_qs, server):
         with data_policy.snapshot_guard():
             epochs = data_policy.read()['epochs']
             ema_mode='background' if qs.get('defer_emas',['0'])[0]=='1' else True
-            if overlays_only:
+            identity=(symbol,interval,limit,before,after,fee_bps,slippage_bps,analysis_reference,tuple(sorted(epochs.items())))
+            staged=chart_staging.take(qs.get('analysis_token',[''])[0],identity) if analysis_only else None
+            if staged is not None:
+                stored=db.analyse_state_page(symbol,interval,staged['bars'],limit,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,next_before=staged['next_before'],history_pending=staged['history_pending'])
+            elif overlays_only:
                 stored={'bars':db.read_chart_prices(symbol,interval,1)}
             elif after is not None:
                 stored=db.read_state_page_after(symbol,interval,limit,after=after,fee_bps=fee_bps,slippage_bps=slippage_bps,resolve_emas=ema_mode)
             else:
-                stored=db.read_state_page(symbol,interval,limit,before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=ema_mode,include_analysis=analysis_only or qs.get('defer_analysis',['0'])[0]!='1')
+                stored=db.read_state_page(symbol,interval,limit,before=before,fee_bps=fee_bps,slippage_bps=slippage_bps,analysis_reference=analysis_reference,resolve_emas=ema_mode,include_analysis=analysis_only or qs.get('defer_analysis',['0'])[0]!='1',stage_analysis=not analysis_only and qs.get('defer_analysis',['0'])[0]=='1')
+            token=chart_staging.stage(identity,stored)
+            if token:stored['analysis_token']=token
             packet={"symbol":symbol,"interval":interval,
                     "storage_epoch":f"{epochs.get(f'symbol:{symbol}',0)}:{epochs.get(f'interval:{interval}',0)}",**stored}
             core_ms=(time.monotonic()-started)*1000
@@ -171,6 +177,7 @@ def handle_get(path, raw_qs, server):
                 packet['volume_profile']=volume_profile.snapshot(symbol,interval,packet['bars'][-1] if packet['bars'] else None,packet['storage_epoch'])
         if qs.get("compact", ["0"])[0] == "1":
             for bar in packet["bars"]:
+                if bar.get("adcn") is not None:bar["adcn"].pop("analysis_snapshot",None)
                 if bar["features"] is not None:
                     bar["features"] = {key: value for key, value in bar["features"].items() if value is not None}
         if before is None and after is None and not overlays_only and not analysis_only and qs.get("live", ["0"])[0] == "1":

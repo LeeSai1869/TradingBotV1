@@ -253,7 +253,7 @@ def read_chart_prices(symbol, interval, limit):
     ]
 
 
-def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False,resolve_emas=False,include_analysis=True):
+def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False,resolve_emas=False,include_analysis=True,stage_analysis=False):
     """One combined record per stored candle, with an exclusive older cursor.
 
     Keep the selected kline keys authoritative even while the ingestion
@@ -300,7 +300,16 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
     if not include_analysis:
         return {"bars":bars[-limit:],"next_before":bars[-limit]['open_time'] if has_more else None,
                 "history_pending":cursor is not None,"analysis_pending":True,
-                "read_timings":{k:round(v,1) for k,v in dict(candles_ms=candles_ms,features_ms=features_ms,decisions_ms=decisions_ms,analysis_ms=0).items()}}
+                "read_timings":{k:round(v,1) for k,v in dict(candles_ms=candles_ms,features_ms=features_ms,decisions_ms=decisions_ms,analysis_ms=0).items()},
+                **({"_analysis_rows":bars} if stage_analysis else {})}
+    return analyse_state_page(symbol,interval,bars,limit,fee_bps=fee_bps,slippage_bps=slippage_bps,
+        analysis_reference=analysis_reference,context_history=context_history,
+        next_before=bars[-limit]['open_time'] if has_more else None,history_pending=cursor is not None,
+        read_timings=dict(candles_ms=round(candles_ms,1),features_ms=round(features_ms,1),decisions_ms=round(decisions_ms,1)))
+
+
+def analyse_state_page(symbol,interval,bars,limit,*,fee_bps=4.,slippage_bps=2.,analysis_reference=None,context_history=False,next_before=None,history_pending=False,read_timings=None):
+    """Project an aligned snapshot, including its two predecessor rows."""
     analysis_started=time.monotonic()
     # Two predecessor rows seed the same Section 8 gate at page boundaries.
     # This is a bounded read-only projection; it does not backfill ADCN memory.
@@ -325,8 +334,8 @@ def read_state_page(symbol, interval, limit=1000, *, before=None,fee_bps=4.,slip
                 (epochs.get(f'symbol:{symbol}',0),epochs.get(f'interval:{interval}',0)))
         finally:raw.close();derived.close()
     bars=evidence(bars,fee_bps=fee_bps,slippage_bps=slippage_bps,seed=seed,context_history=context_history,inventory_seed=inventory_seed)[-limit:]
-    return {"bars": bars, "next_before": bars[0]['open_time'] if has_more else None, "history_pending":cursor is not None,
-            "read_timings":{k:round(v,1) for k,v in dict(candles_ms=candles_ms,features_ms=features_ms,decisions_ms=decisions_ms,analysis_ms=(time.monotonic()-analysis_started)*1000).items()}}
+    return {"bars":bars,"next_before":next_before,"history_pending":history_pending,
+            "read_timings":{**(read_timings or dict(candles_ms=0,features_ms=0,decisions_ms=0)),"analysis_ms":round((time.monotonic()-analysis_started)*1000,1)}}
 
 
 def read_state_page_after(symbol,interval,limit=500,*,after,fee_bps=4.,slippage_bps=2.,resolve_emas=False):

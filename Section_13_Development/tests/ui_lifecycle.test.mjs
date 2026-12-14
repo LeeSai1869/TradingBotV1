@@ -305,3 +305,11 @@ test('live quote polling runs when stored refresh is disabled',async()=>{
     context.controls.start(0,true);assert.equal(jobs.length,1);assert.equal(jobs[0].ms,1000);
     await jobs[0].fn();assert.equal(live,1);context.controls.stop();
 });
+
+test('deferred analysis carries the staged snapshot token without another main-page request',async()=>{
+    let reads=0,analysisQuery;
+    const c=cache(async()=>{reads++;return {ok:true,status:200,json:async()=>({...page([60]),analysis_token:'a'.repeat(32)})};});
+    c._loadAnalysis=async query=>{analysisQuery=new URLSearchParams(query);};
+    await c.loadInitial('BTCUSDT','1m');
+    assert.equal(reads,1);assert.equal(analysisQuery.get('analysis_token'),'a'.repeat(32));
+});
