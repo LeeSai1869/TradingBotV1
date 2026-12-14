@@ -1,0 +1,9 @@
+# Zone lifecycle display correction — 0.6.23
+
+A current ENAUSDT 4h checkpoint retained valid ordinary and institutional supports while an unrelated resistance identity repeatedly exported non-finite bounds in lifecycle JSON. JavaScript JSON.parse rejected each complete event batch. The renderer treated the batch as an unknown history boundary, truncating unrelated valid zones. The checkpoint also retained a Pine NA sentinel for that resistance's bounds; it must never be drawn as a zero-price zone.
+
+The chart decoder now accepts legacy bare NaN/Infinity/-Infinity only outside quoted JSON strings, converting those numeric values to null without eval. IDs, removal events, quoted text and finite prices remain unchanged. General malformed data still produces an unknown-history boundary. If one zone's current bounds are unavailable, only that identity is suspended at its last verified candle; other valid identities continue. Real removals still retire zones, and missing candles or masked feature rows still truncate unverified coverage. This applies to S/R and the shared OB lifecycle consumer.
+
+Institutional source responses now distinguish intentionally inactive timeframe policy from failed catch-up. Readiness omits inactive sources from pending-source warnings. Existing historical snapshots remain available through their verified validity limit; this change neither enables intervals nor extends old inactive snapshots to today.
+
+Stored feature rows, checkpoints, formulas, calculation signatures, worker budgets and preferences are unchanged. This is a display/metadata compatibility fix, not a database repair or replay. Regression coverage reproduces the prior cutoff, verifies current ordinary and institutional support extension, retained invalidation of retired zones, identity-local suspension of bad bounds, safe handling of quoted tokens and malformed input, worker projection behavior, and saved account preferences across a fresh browser context.

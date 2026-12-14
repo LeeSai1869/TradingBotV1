@@ -1,5 +1,5 @@
 {
-  "version": "0.6.22",
+  "version": "0.6.23",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -42,6 +42,18 @@
       "sha256": "e7578f56f5136ef5ff81039d7e322ad725d2d8449355cbf8c0bb3fba20a0446f"
     },
     {
+      "path": "Section_11_UI_UX/overlays/zones/events.js",
+      "sha256": "2d4e6398b5d48f629f052e05cbcb3580f189b7804af453913e9c384f3a9d96b3"
+    },
+    {
+      "path": "Section_11_UI_UX/overlays/zones/readiness.js",
+      "sha256": "5b21360b63729ff3e7837ee4d133cf9b770094ae272ffa103045ddaba0162edb"
+    },
+    {
+      "path": "Section_11_UI_UX/overlays/zones/sr.js",
+      "sha256": "37cddc4f223de456457e8f4371f03c067dabfc52b696449794e9b9d7437e3856"
+    },
+    {
       "path": "Section_11_UI_UX/server/android_push.py",
       "sha256": "19fa95a4c2bb9317fd92e3455f012b157924b537fd31bf60adc7a18cd1119114"
     },
@@ -79,7 +91,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/routes.py",
-      "sha256": "50b5176e657284fd4e85772cdd508f9cb9ddfa7e85fab79a2e8fefc665ae40a3"
+      "sha256": "f037a45bec680d04e04a56e7cff50acaac3eba5bd2ea4cd1547f4137a8e428ad"
     },
     {
       "path": "Section_11_UI_UX/server/strategy_recovery.py",

@@ -26,3 +26,12 @@ class SnapshotDisplayTests(unittest.TestCase):
         self.assertEqual(zone['touches'],12);self.assertEqual(zone['strong_rejections'],4)
         self.assertTrue(snapshot['current']);self.assertEqual(snapshot['valid_until'],28800)
         self.assertEqual(snapshot['status'],'ready')
+
+    def test_inactive_source_is_labeled_without_discarding_stored_historical_snapshot(self):
+        from Section_11_UI_UX.server import routes
+        frame=dict(status='ready',current=False,through=10,valid_until=20,zones={'s':dict(institutional=True,low=1,high=2)},ob_zones={})
+        with patch.object(data_policy,'enabled',return_value=False),patch.object(db,'read_sr_snapshot',return_value=frame):
+            result=routes._sr_frame('ENAUSDT','12h')
+        self.assertFalse(result['active']);self.assertEqual(result['zones'],frame['zones']);self.assertEqual(result['valid_until'],20)
+        with patch.object(data_policy,'enabled',return_value=False),patch.object(db,'read_sr_snapshot',return_value=None):
+            self.assertEqual(routes._sr_frame('ENAUSDT','6h')['status'],'inactive')

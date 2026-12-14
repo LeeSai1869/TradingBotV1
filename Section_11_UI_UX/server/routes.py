@@ -42,9 +42,10 @@ def _fvg_frame(symbol,interval,version=None,**options):
 
 def _sr_frame(symbol,interval):
     try:
+        active=data_policy.enabled(symbol,interval)
         frame=db.read_sr_snapshot(symbol,interval)
-        if frame is None:return None
-        return {**{k:v for k,v in frame.items() if k!='ob_zones'},'zones':{k:z for k,z in frame['zones'].items() if z.get('institutional')}}
+        if frame is None:return None if active else dict(status='inactive',active=False,current=False,zones={})
+        return {**{k:v for k,v in frame.items() if k!='ob_zones'},'active':active,'zones':{k:z for k,z in frame['zones'].items() if z.get('institutional')}}
     except (sqlite3.Error,OSError):return None
 
 

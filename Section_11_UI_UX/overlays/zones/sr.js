@@ -1,12 +1,10 @@
+import {parseZoneEvents} from './events.js';
 // Zone lifetimes come from committed engine events, after its merge/invalidation
 // rules. Nearest selection is a price label, never evidence of zone destruction.
 export function srSegments(bars,config,snapshot=null,options={}){
     const result=[],active=new Map(),state=new Map();
     const rows=bars.filter(b=>!b.provisional);
-    const decoded=rows.map(bar=>{
-        try{const events=JSON.parse(bar.features?.[options.field||'sr_zone_events']??'null');return Array.isArray(events)?events:null;}
-        catch{return null;}
-    });
+    const decoded=rows.map(bar=>parseZoneEvents(bar.features?.[options.field||'sr_zone_events']));
     if(!decoded.some(Boolean)){
         if(options.field)return [];
         const projected=institutionalProjection(rows,config,snapshot,'');
@@ -50,7 +48,17 @@ export function srSegments(bars,config,snapshot=null,options={}){
             for(const item of active.values())item.truncated=true;
             active.clear();state.clear();previous=bar;continue;
         }
-        for(const event of events){if(event.removed)state.delete(event.id);else state.set(event.id,event);}
+        for(const event of events){
+            if(event.removed){state.delete(event.id);continue;}
+            if(!Number.isFinite(event.low)||!Number.isFinite(event.high)||event.high<=event.low){
+                // Unknown bounds affect this identity, not unrelated valid zones.
+                // If it was visible, stop at its last verified candle; this is
+                // missing coverage, not a fabricated invalidation or zero price.
+                for(const [identity,item] of active)if(identity===item.key+':'+event.id){item.truncated=true;active.delete(identity);}
+                state.delete(event.id);continue;
+            }
+            state.set(event.id,event);
+        }
         sync(bar.time);
         const f=bar.features||{};
         for(const side of (options.field?[]:['support','resistance','inst_support','inst_resistance'])){

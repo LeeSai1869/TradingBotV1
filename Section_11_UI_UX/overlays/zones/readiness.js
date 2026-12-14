@@ -13,7 +13,7 @@ export function zoneReadiness(progress,frames,styles,timeframe,institutional={},
         if(enabled&&!(tf==='current'&&waiting.includes('FVG')))notices.push(`${tf==='current'?timeframe:tf} FVG: ${frame.status}`);
     }
     if(['support','resistance'].some(side=>styles[`inst_${side}_zones`]?.visible&&styles[`inst_${side}_zones`]?.higher!==false)){
-        const pending=Object.entries(institutional||{}).filter(([,frame])=>!frame||frame.status!=='ready'||frame.current===false).map(([tf])=>tf);
+        const pending=Object.entries(institutional||{}).filter(([,frame])=>frame?.active!==false&&(!frame||frame.status!=='ready'||frame.current===false)).map(([tf])=>tf);
         if(pending.length)notices.push(`Institutional source coverage pending: ${pending.join(', ')}`);
     }
     for(const tf of enabledOBFrames(styles,timeframe)){const frame=orderBlocks[tf];if(!frame||frame.status!=='ready')notices.push(`${tf} strict OB/breakers: ${frame?.status||'waiting for stored source data'}`);}
