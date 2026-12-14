@@ -1,5 +1,5 @@
 {
-  "version": "0.6.20",
+  "version": "0.6.21",
   "files": [
     {
       "path": "Section_11_UI_UX/controls/alerts/desktop_notifications.js",
@@ -15,15 +15,15 @@
     },
     {
       "path": "Section_11_UI_UX/controls/settings/account_preferences.js",
-      "sha256": "d7676f236e90dac8a55b84b0453e64862fe105c6d00cc5508fb266632551cbec"
+      "sha256": "468005e114f07e30ed28fdf031a462a004ebb47582f3855a8e9865cd0cf78ade"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/chart_preferences.js",
-      "sha256": "a87da3420d4673b77647fc8f2d7520c06fb9e5ed3d095697a7874bc75770dcbb"
+      "sha256": "d51143128264aac29c0eee8e63088bac7b6f5a415027e271fb3401e2090b5e5a"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/index.js",
-      "sha256": "251fbeb50c95be8de3faad6b17754f809413e5d3480b5dce6af2b1d59b067eed"
+      "sha256": "dbee1358d16c87440bd949684017d8afe9936b4a088f0bbf154564f576d8746d"
     },
     {
       "path": "Section_11_UI_UX/controls/settings/session_visibility.js",
@@ -35,7 +35,7 @@
     },
     {
       "path": "Section_11_UI_UX/server/chart_preference_routes.py",
-      "sha256": "1065c0cd8319c0f1f924034af24dd5ef351ae1a84f467df9d71c427e4d021daf"
+      "sha256": "fc52158ff77595458df85a825126846a839e615240d3334402fb77d4fc2043d2"
     },
     {
       "path": "Section_11_UI_UX/server/chart_staging.py",

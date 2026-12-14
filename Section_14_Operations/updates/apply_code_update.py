@@ -11,6 +11,8 @@ from pathlib import Path
 import platform
 import plistlib
 import shutil
+import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -54,6 +56,17 @@ def sign_app():
          '--preserve-metadata=identifier,entitlements,flags',APP])
 
 
+def backup_preferences(profile,backup):
+    source=profile/'accounts/chart_preferences.sqlite3'
+    if not source.is_file():return None
+    target=backup/'chart_preferences.sqlite3'
+    with closing(sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True)) as reader,closing(sqlite3.connect(target)) as copy:
+        reader.backup(copy)
+        if copy.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('Chart settings backup verification failed. No app code replaced.')
+    target.chmod(0o600)
+    return target
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');args=parser.parse_args()
     if sys.platform!='darwin' or platform.machine()!='x86_64':raise ValueError('Run the updater on the Intel Mac.')
@@ -74,6 +87,8 @@ def main():
     agent=home/'Library/LaunchAgents/com.tradingindicator.portable.plist'
     loaded=subprocess.run(['launchctl','print',service],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
     backup=Path(tempfile.mkdtemp(prefix='TradingIndicator-code-',dir=home/'Library/Caches'));backup.chmod(0o700)
+    settings_backup=backup_preferences(profile,backup)
+    if settings_backup:print("Chart settings backup verified: "+str(settings_backup),flush=True)
     previous=[];changed=False
     marker=APP/'Contents/Resources/.code-release.json'
     if not marker.resolve().is_relative_to(APP.resolve()):raise ValueError('Unsafe code revision marker')

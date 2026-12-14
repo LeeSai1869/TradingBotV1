@@ -46,5 +46,17 @@ class CodePlan(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'escapes'):update.plan(self.root,self.app,manifest)
         self.assertEqual(list(outside.iterdir()),[])
 
+    def test_settings_backup_retains_all_rows_and_leaves_source_untouched(self):
+        import sqlite3
+        profile=self.base/'profile';accounts=profile/'accounts';accounts.mkdir(parents=True)
+        source=accounts/'chart_preferences.sqlite3';backup=self.base/'backup';backup.mkdir()
+        with sqlite3.connect(source) as conn:
+            conn.execute('CREATE TABLE preferences (account TEXT,value TEXT)')
+            conn.execute('INSERT INTO preferences VALUES (?,?)',('alice','{"hiddenFeatures":["EMA"]}'))
+        before=source.read_bytes();saved=update.backup_preferences(profile,backup)
+        self.assertEqual(source.read_bytes(),before)
+        with sqlite3.connect(saved) as conn:self.assertEqual(conn.execute('SELECT account,value FROM preferences').fetchone(),('alice','{"hiddenFeatures":["EMA"]}'))
+        self.assertEqual(saved.stat().st_mode&0o777,0o600)
+
 
 if __name__=='__main__':unittest.main()

@@ -2,7 +2,7 @@
 // migration source for this account's existing v2 chart saves only.
 export class AccountPreferenceStorage {
     constructor(local,account,request=fetch){
-        this.local=local;this.account=account;this.request=request;this.values=new Map();
+        this.local=local;this.account=account;this.request=request;this.values=new Map();this.metadata=new Map();
         this.queue=Promise.resolve();this.loadError=null;
         this.marker='tradingbot.chart-settings.server-migrated.v1:'+account;
         this.workspaceKey='tradingbot.chart-workspace.v1:'+account;
@@ -34,10 +34,10 @@ export class AccountPreferenceStorage {
             if(!response.ok)throw new Error('Could not load saved account settings.');
             const result=await response.json();
             if(!Array.isArray(result.preferences))throw new Error('Invalid saved settings response.');
-            this.values.clear();
+            this.values.clear();this.metadata.clear();
             for(const row of result.preferences){
                 const key=row.scope==='workspace'?this.workspaceKey:this.key(row.symbol,row.timeframe);
-                this.address(key);this.values.set(key,JSON.stringify(row.value));
+                this.address(key);this.values.set(key,JSON.stringify(row.value));this.metadata.set(key,{revision:row.revision||0,apply_to_all:row.apply_to_all===true});
             }
         }catch(error){this.loadError=error;this.values=legacy;return this;}
         let migrated=false;try{migrated=this.local.getItem(this.marker)==='true';}catch{}
@@ -64,20 +64,24 @@ export class AccountPreferenceStorage {
             if(!response.ok)throw new Error('Settings could not be saved. Please retry.');
             // Finish the response before the next queued write. In particular,
             // do not retain keepalive requests across rapid settings changes.
-            await response.json();
+            const result=await response.json();if(result.metadata)this.metadata.set(key,result.metadata);
         });
         this.queue=operation;return operation;
     }
+    metadataFor(key){return this.metadata.get(key)||{revision:0,apply_to_all:false};}
+    nextRevision(){return Math.max(0,...[...this.metadata.values()].map(v=>v.revision))+1;}
+    setDefault(key,value){this.metadata.set(key,{revision:this.nextRevision(),apply_to_all:true});this.values.set(key,value);try{this.local.setItem(key,value);}catch{}return this.send(key,{value:JSON.parse(value),apply_to_all:true});}
     setItem(key,value){
         const parsed=JSON.parse(value);this.address(key);
-        this.values.set(key,value);try{this.local.setItem(key,value);}catch{}
+        this.values.set(key,value);this.metadata.set(key,{revision:this.nextRevision(),apply_to_all:false});try{this.local.setItem(key,value);}catch{}
         return this.send(key,{value:parsed});
     }
     removeItem(key){
-        this.address(key);this.values.delete(key);try{this.local.removeItem(key);}catch{}
+        this.address(key);this.values.delete(key);this.metadata.delete(key);try{this.local.removeItem(key);}catch{}
         return this.send(key,{remove:true});
     }
     workspace(){try{return JSON.parse(this.getItem(this.workspaceKey));}catch{return null;}}
     remember(symbol,timeframe){return this.setItem(this.workspaceKey,JSON.stringify({...this.workspace(),symbol,timeframe}));}
+    setVisibility(state){const value=this.workspace();if(!value)return Promise.resolve();return this.setItem(this.workspaceKey,JSON.stringify({...value,removedFeatures:[...state.removed],hiddenFeatures:[...state.hidden],...(typeof state.hud==='boolean'?{hudVisible:state.hud}:{})}));}
     setRemovedFeatures(features){const value=this.workspace();if(!value)return Promise.resolve();return this.setItem(this.workspaceKey,JSON.stringify({...value,removedFeatures:[...features]}));}
 }

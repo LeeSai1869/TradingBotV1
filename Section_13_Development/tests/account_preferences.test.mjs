@@ -8,12 +8,13 @@ function server(){
  return {accounts,posts,request:account=>async(path,options={})=>{
   assert.equal(path,'/api/chart_preferences');
   if(!accounts.has(account))accounts.set(account,new Map());const data=accounts.get(account);
+  let metadata=null;
   if(options.method==='POST'){
    const row=JSON.parse(options.body);posts.push([account,row]);
    const id=JSON.stringify([row.scope,row.symbol,row.timeframe]);
-   if(row.remove)data.delete(id);else data.set(id,row);
+   if(row.remove)data.delete(id);else {row.revision=posts.filter(([owner])=>owner===account).length;data.set(id,row);metadata={revision:row.revision,apply_to_all:row.apply_to_all===true};}
   }
-  return {ok:true,json:async()=>({preferences:[...data.values()]})};
+  return {ok:true,json:async()=>({preferences:[...data.values()],metadata})};
  }};
 }
 test('fresh browser contexts restore account scopes, workspace and feature removals',async()=>{
@@ -82,4 +83,25 @@ test('account-wide removed features survive remembering another timeframe and a 
  const restored=await new AccountPreferenceStorage(memory(),'alice',request).load();
  assert.deepEqual(restored.workspace(),{symbol:'BTCUSDT',timeframe:'4h',removedFeatures:['ADX']});
  assert.equal((await new AccountPreferenceStorage(memory(),'bob',api.request('bob')).load()).workspace(),null);
+});
+test('all-chart default supersedes older overrides without deleting them and survives fresh storage',async()=>{
+ const api=server(),store=await new AccountPreferenceStorage(memory(),'alice',api.request('alice')).load();
+ const p=new ChartPreferences(store,'alice',{});
+ await p.write('BTCUSDT','5m',{color:'old chart'});
+ await p.write('SUIUSDT','15m',{color:'old coin'},'coin');
+ await p.write('BTCUSDT','5m',{color:'new default'},'default');
+ for(const [s,t] of [['BTCUSDT','5m'],['SUIUSDT','15m'],['ETHUSDT','4h']])assert.equal(p.read(s,t).color,'new default');
+ assert.equal(JSON.parse(store.getItem(p.key('BTCUSDT','5m'))).color,'old chart','old preferences must remain intact');
+ const fresh=await new AccountPreferenceStorage(null,'alice',api.request('alice')).load(),restored=new ChartPreferences(fresh,'alice',{});
+ assert.equal(restored.read('BTCUSDT','5m').color,'new default');
+ await restored.write('BTCUSDT','5m',{color:'later explicit customization'});
+ assert.equal(restored.read('BTCUSDT','5m').color,'later explicit customization');
+ assert.equal(restored.read('SUIUSDT','15m').color,'new default');
+});
+test('account visibility survives a native app restart without browser storage',async()=>{
+ const api=server(),store=await new AccountPreferenceStorage(null,'alice',api.request('alice')).load();
+ await store.remember('BTCUSDT','5m');await store.setVisibility({hidden:new Set(['EMA']),removed:new Set(['ADX']),hud:false});
+ await store.remember('SUIUSDT','4h');
+ const fresh=await new AccountPreferenceStorage(null,'alice',api.request('alice')).load();
+ assert.deepEqual(fresh.workspace(),{symbol:'SUIUSDT',timeframe:'4h',hiddenFeatures:['EMA'],removedFeatures:['ADX'],hudVisible:false});
 });

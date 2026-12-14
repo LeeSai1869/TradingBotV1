@@ -64,5 +64,16 @@ class ChartPreferences(unittest.TestCase):
         for removed in ['ADX',[123],['x'*81]]:
             self.assertEqual(self.post(scope='workspace',symbol=None,timeframe=None,value={**value,'removedFeatures':removed})[0],400)
 
+    def test_global_default_orders_existing_overrides_without_deleting_values(self):
+        self.assertEqual(self.post(value={'name':'old chart'})[0],200)
+        code,result=self.post(scope='default',symbol=None,timeframe=None,apply_to_all=True,value={'name':'new global'})
+        self.assertEqual(code,200)
+        rows=self.get()[1]['preferences'];chart=next(r for r in rows if r['scope']=='chart');default=next(r for r in rows if r['scope']=='default')
+        self.assertEqual(chart['value'],{'name':'old chart'});self.assertTrue(default['apply_to_all']);self.assertGreater(default['revision'],chart['revision'])
+        self.assertEqual(self.post(value={'name':'later chart'})[0],200)
+        later=next(r for r in self.get()[1]['preferences'] if r['scope']=='chart');self.assertGreater(later['revision'],default['revision'])
+        self.assertEqual(self.post(apply_to_all=True)[0],400)
+
+
 
 if __name__=='__main__':unittest.main()
